@@ -1,0 +1,161 @@
+"""Video in, findings out. Shared by the CLI and the web app."""
+from __future__ import annotations
+
+import dataclasses
+import math
+from pathlib import Path
+from typing import Callable
+
+import numpy as np
+
+from . import feedback as fb
+from . import quality, reference
+from .pose import PoseSeq, extract
+from .side import SideAnalysis, analyze_side
+from .verdict import judge, load_rule, resolve_speed
+
+DEFAULT_MODEL = Path(__file__).resolve().parents[2] / "models" / "pose_landmarker_heavy.task"
+
+
+def _clean(x):
+    """JSON-safe copy: NaN and infinity become None."""
+    if isinstance(x, dict):
+        return {k: _clean(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_clean(v) for v in x]
+    if isinstance(x, (np.floating, float)):
+        return float(x) if math.isfinite(x) else None
+    if isinstance(x, np.integer):
+        return int(x)
+    if isinstance(x, np.bool_):
+        return bool(x)
+    return x
+
+
+def build_findings(pose: PoseSeq, speed_ms: float | None = None, height_cm: float | None = None,
+                   llm_model: str | None = None) -> tuple[dict, SideAnalysis | None]:
+    rule = load_rule("overstride")
+    view = quality.classify_view(pose)
+    side = analyze_side(pose) if view == "side" else None
+    q = quality.gate(pose, view, side)
+    findings = {
+        "video": Path(pose.source).name, "view": view, "quality": q,
+        "frame": {"width": pose.width, "height": pose.height, "fps": pose.fps},
+        "summary": None, "steps": [], "speed": None,
+        "verdict": {"rule": rule["id"], "title": rule["title"], "level": "inconclusive", "signs": [], "notes": []},
+    }
+    if side is not None and side.steps:
+        findings["steps"] = [dataclasses.asdict(s) for s in side.steps]
+        findings["summary"] = {
+            "cadence_spm": side.cadence_spm, "steps": len(side.steps), "facing": side.facing,
+            "rhythm_scatter_ms": side.contact_scatter_ms, "sides_resolved": side.sides_resolved, "leg_px": side.leg_px,
+        }
+    if q["ok"]:
+        speed = resolve_speed(side, speed_ms, height_cm)
+        findings["speed"] = speed
+        findings["verdict"] = judge(side, rule, speed)
+        findings["summary"]["cadence_reference"] = {
+            p: reference.expected("cadence_spm", reference.clamp_speed(speed["ll_per_s"])[0], float(p))
+            for p in ("10", "50", "90")}
+    findings["rule"] = {
+        "thresholds_note": " ".join(rule["thresholds"]["note"].split()),
+        "signs": {s["id"]: {"evidence_note": " ".join(s["evidence_note"].split()), "citations": s["citations"]}
+                  for s in rule["signs"]},
+        "citations": rule["citations"],
+        "reference": {k: reference.load()[k] for k in ("source", "population", "method")},
+    }
+    findings = _clean(findings)
+    out = fb.ollama_feedback(findings, rule, llm_model) if llm_model else fb.template(findings, rule)
+    cues = {c["id"]: c for c in rule["cues"]}
+    findings["feedback"] = {
+        "summary": out["summary"], "source": out["source"], "rejected": out.get("rejected", []),
+        "cues": [{"id": i, "text": cues[i]["text"], "evidence_tier": cues[i]["evidence_tier"],
+                  "citations": cues[i]["citations"]} for i in out["cue_ids"]],
+    }
+    return findings, side
+
+
+def key_frames(video: Path, pose: PoseSeq, side: SideAnalysis, out_dir: Path, n: int = 6) -> list[dict]:
+    """Save annotated landing frames: hip plumb line, landing leg, and the reach being measured."""
+    import cv2
+
+    steps = [s for s in side.steps if np.isfinite(s.reach_ic)]
+    if not steps:
+        return []
+    med = float(np.median([s.reach_ic for s in steps]))
+    chosen = sorted(sorted(steps, key=lambda s: abs(s.reach_ic - med))[:n], key=lambda s: s.t_contact)
+    cap = cv2.VideoCapture(str(video))
+    out = []
+    amber, white, teal = (40, 170, 255), (255, 255, 255), (190, 200, 60)
+    for k, s in enumerate(chosen):
+        fr = int(round(s.t_contact * pose.fps))
+        cap.set(cv2.CAP_PROP_POS_FRAMES, fr)
+        ok, img = cap.read()
+        if not ok:
+            continue
+        hip = (pose.pt("l_hip")[fr] + pose.pt("r_hip")[fr]) / 2
+        d = 1 if side.facing == "right" else -1
+        legs = []
+        for p in "lr":
+            pts = [pose.pt(f"{p}_{j}")[fr] for j in ("hip", "knee", "ankle")]
+            if all(np.isfinite(q).all() for q in pts):
+                legs.append(pts)
+        if not legs or not np.isfinite(hip).all():
+            continue
+        lead = max(legs, key=lambda pts: d * pts[2][0])
+        P = lambda q: (int(round(q[0])), int(round(q[1])))
+        ankle = lead[2]
+        cv2.line(img, (int(hip[0]), int(hip[1] - 0.3 * side.leg_px)), (int(hip[0]), int(ankle[1] + 12)), white, 2, cv2.LINE_AA)
+        cv2.line(img, P(lead[0]), P(lead[1]), teal, 3, cv2.LINE_AA)
+        cv2.line(img, P(lead[1]), P(lead[2]), teal, 3, cv2.LINE_AA)
+        for q in lead:
+            cv2.circle(img, P(q), 5, teal, -1, cv2.LINE_AA)
+        y = int(ankle[1] + 12)
+        cv2.arrowedLine(img, (int(hip[0]), y), (int(ankle[0]), y), amber, 3, cv2.LINE_AA, tipLength=0.15)
+        half = int(1.6 * side.leg_px)
+        x0 = int(np.clip(hip[0] - half, 0, max(0, pose.width - 2 * half)))
+        y0 = int(np.clip(hip[1] - 1.5 * side.leg_px, 0, pose.height))
+        y1 = int(np.clip(ankle[1] + 0.35 * side.leg_px, 0, pose.height))
+        crop = img[y0:y1, x0:x0 + 2 * half]
+        name = f"landing_{k}.jpg"
+        cv2.imwrite(str(out_dir / name), crop, [cv2.IMWRITE_JPEG_QUALITY, 88])
+        out.append({"file": name, "t": s.t_contact, "side": s.side, "reach_ic": s.reach_ic, "step": s.index})
+    cap.release()
+    return out
+
+
+def analyze_video(video: Path, out_dir: Path, speed_ms: float | None = None, height_cm: float | None = None,
+                  capture_fps: float | None = None, llm_model: str | None = None,
+                  model: Path = DEFAULT_MODEL, progress: Callable[[str], None] = lambda s: None,
+                  pose_cache: Path | None = None) -> dict:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if pose_cache and pose_cache.exists():
+        progress("Loading saved body tracking")
+        pose = PoseSeq.load(pose_cache)
+        pose.source = str(video)
+        if capture_fps:
+            pose.fps = float(capture_fps)
+    else:
+        progress("Tracking the runner in every frame")
+        pose = extract(video, model, capture_fps)
+        if pose_cache:
+            pose_cache.parent.mkdir(parents=True, exist_ok=True)
+            pose.save(pose_cache)
+    progress("Finding landings and measuring them")
+    findings, side = build_findings(pose, speed_ms, height_cm, llm_model=None)
+    if side is not None and side.steps:
+        progress("Saving landing frames")
+        findings["key_frames"] = _clean(key_frames(video, pose, side, out_dir))
+    else:
+        findings["key_frames"] = []
+    if llm_model:
+        progress("Writing feedback")
+        from .verdict import load_rule as _lr
+        rule = _lr("overstride")
+        out = fb.ollama_feedback(findings, rule, llm_model)
+        cues = {c["id"]: c for c in rule["cues"]}
+        findings["feedback"] = {
+            "summary": out["summary"], "source": out["source"], "rejected": out.get("rejected", []),
+            "cues": [{"id": i, "text": cues[i]["text"], "evidence_tier": cues[i]["evidence_tier"],
+                      "citations": cues[i]["citations"]} for i in out["cue_ids"]]}
+    return findings

@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gaitcoach</title>
+<style>
+:root{
+  --paper:#f3efe6; --card:#fbf9f4; --ink:#1d1b18; --muted:#6b655b; --line:#d9d2c3; --band:#e6dfcf; --band2:#cfc5ad;
+  --accent:#d4480b; --likely:#a8321f; --possible:#a86a08; --clear:#2c6a4c; --unknown:#58606b;
+  --left:#0e6f68; --right:#5a3fb5;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  --sans:ui-sans-serif,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root{
+  --paper:#171613; --card:#1f1e1a; --ink:#ece7dc; --muted:#a39c8e; --line:#38352e; --band:#33302a; --band2:#5a5446;
+  --accent:#ff7a3d; --likely:#ef7d68; --possible:#e3ad4a; --clear:#6cc098; --unknown:#9aa3ae; --left:#4cc4ba; --right:#a892f5;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 var(--sans)}
+header{display:flex;align-items:baseline;gap:18px;padding:22px 32px 14px;border-bottom:1px solid var(--line)}
+header h1{font:600 26px/1 var(--serif);margin:0;letter-spacing:-.01em}
+header h1 span{color:var(--accent)}
+header p{margin:0;color:var(--muted)}
+main{display:grid;grid-template-columns:340px minmax(0,1fr);gap:32px;padding:28px 32px 60px;max-width:1280px;margin:0 auto}
+@media (max-width:880px){main{grid-template-columns:1fr;padding:20px 16px 40px}header{padding:18px 16px 12px;flex-wrap:wrap}}
+aside{align-self:start;position:sticky;top:20px}
+@media (max-width:880px){aside{position:static}}
+h2{font:600 13px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:18px}
+.card+.card{margin-top:16px}
+#drop{display:block;border:1.5px dashed var(--band2);border-radius:6px;padding:26px 14px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+#drop:hover,#drop.over,#drop:focus-within{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 6%,transparent)}
+#drop strong{display:block;font:600 16px var(--serif)}
+#drop small{color:var(--muted)}
+#drop input{position:absolute;opacity:0;width:1px;height:1px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+label.f{display:block;font-size:12px;color:var(--muted)}
+label.f span.in{display:flex;margin-top:4px;border:1px solid var(--line);border-radius:4px;background:var(--paper)}
+label.f input,label.f select{border:0;background:none;color:var(--ink);font:15px var(--mono);padding:7px 8px;width:100%;min-width:0;flex:1}
+label.f select{width:auto;flex:none;border-left:1px solid var(--line);font-family:var(--sans);font-size:13px;padding:7px 4px}
+label.f input:focus,label.f select:focus{outline:2px solid var(--accent);outline-offset:-2px}
+.hint{font-size:12px;color:var(--muted);margin:10px 0 0}
+button.go{margin-top:14px;width:100%;padding:11px;border:0;border-radius:4px;background:var(--ink);color:var(--paper);font:600 15px var(--sans);cursor:pointer}
+button.go:disabled{opacity:.4;cursor:default}
+button.go:focus-visible,.chip:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:none;color:var(--ink);border-radius:999px;padding:4px 10px;font:12px var(--mono);cursor:pointer}
+.chip:hover{border-color:var(--accent)}
+ul.check{margin:0;padding-left:18px;color:var(--muted);font-size:13px}
+ul.check li{margin:3px 0}
+details summary{cursor:pointer;color:var(--muted);font-size:13px}
+/* results */
+#empty{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:24px;align-items:center}
+#empty h3{font:600 30px/1.15 var(--serif);margin:0 0 10px;letter-spacing:-.01em}
+#empty p{color:var(--muted);max-width:52ch}
+@media (max-width:640px){#empty{grid-template-columns:1fr}}
+#busy{padding:60px 0;text-align:center}
+#busy .bar{height:3px;background:var(--band);overflow:hidden;border-radius:2px;max-width:320px;margin:18px auto}
+#busy .bar i{display:block;height:100%;width:35%;background:var(--accent);animation:slide 1.4s ease-in-out infinite}
+@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
+@media (prefers-reduced-motion:reduce){#busy .bar i{animation:none;width:100%}}
+.verdict{border-left:6px solid var(--v);padding:6px 0 6px 20px;margin-bottom:26px}
+.verdict .kicker{font:600 12px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--v)}
+.verdict h3{font:600 34px/1.12 var(--serif);margin:4px 0 10px;letter-spacing:-.015em}
+.verdict p{margin:0;max-width:68ch;font-size:16px}
+.verdict .src{margin-top:8px;font-size:12px;color:var(--muted)}
+section{margin-bottom:30px}
+.film{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:10px}
+.film figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.film img{display:block;width:100%;height:auto}
+.film figcaption{padding:5px 8px;font:12px var(--mono);color:var(--muted);display:flex;justify-content:space-between}
+.legend{font-size:12px;color:var(--muted);margin:8px 0 0}
+.legend b{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:4px}
+.sign{display:grid;grid-template-columns:200px minmax(0,1fr);gap:8px 24px;padding:16px 0;border-top:1px solid var(--line)}
+.sign:last-of-type{border-bottom:1px solid var(--line)}
+@media (max-width:640px){.sign{grid-template-columns:1fr}}
+.sign .val{font:500 30px/1 var(--mono);letter-spacing:-.02em}
+.sign .val small{font:13px var(--sans);color:var(--muted);letter-spacing:0}
+.sign .name{font-weight:600;margin-bottom:6px}
+.sign .pct{font-size:13px;color:var(--muted);margin-top:6px}
+.tier{display:inline-block;font:600 11px var(--mono);border:1px solid var(--line);border-radius:3px;padding:0 5px;color:var(--muted);margin-left:6px;vertical-align:1px}
+svg text{font:11px var(--mono);fill:var(--muted)}
+.sign details{grid-column:1/-1}
+.sign details p{margin:6px 0 0;font-size:13px;color:var(--muted);max-width:80ch}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.tile{background:var(--card);padding:14px 16px}
+.tile .k{font-size:12px;color:var(--muted)}
+.tile .n{font:500 24px/1.2 var(--mono)}
+.tile .s{font-size:12px;color:var(--muted)}
+ol.cues{margin:0;padding:0;list-style:none;counter-reset:c}
+ol.cues li{counter-increment:c;display:grid;grid-template-columns:34px 1fr;padding:12px 0;border-top:1px solid var(--line)}
+ol.cues li::before{content:counter(c);font:600 20px var(--serif);color:var(--accent)}
+ol.cues .cite{font-size:12px;color:var(--muted)}
+ul.notes{margin:0;padding-left:18px;color:var(--muted);font-size:13px}
+ul.reasons{margin:10px 0 0;padding-left:20px;font-size:16px}
+ul.reasons li{margin:6px 0}
+.method p,.method li{font-size:13px;color:var(--muted);max-width:90ch}
+.err{color:var(--likely)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>gait<span>coach</span></h1>
+  <p>Running form from one treadmill video. Measured against real runners, with sources.</p>
+</header>
+<main>
+<aside>
+  <div class="card">
+    <h2>New analysis</h2>
+    <label id="drop" for="file">
+      <input type="file" id="file" accept="video/*,.mov,.mp4,.m4v,.webm,.mkv,.avi">
+      <strong id="dropname">Choose a video</strong>
+      <small id="dropsub">or drop one here. It stays on this computer.</small>
+    </label>
+    <div class="fields">
+      <label class="f">Treadmill speed (optional)
+        <span class="in"><input id="speed" type="number" inputmode="decimal" step="0.1" min="0" placeholder="10.0">
+        <select id="unit" aria-label="Speed unit"><option>km/h</option><option>mph</option><option>m/s</option></select></span>
+      </label>
+      <label class="f">Your height (optional)
+        <span class="in"><input id="height" type="number" inputmode="decimal" step="1" min="0" placeholder="175">
+        <select id="hunit" aria-label="Height unit"><option>cm</option><option>in</option></select></span>
+      </label>
+    </div>
+    <p class="hint">Speed and height let the result be compared with runners at your pace. Without them speed is estimated from the video and the result is stated more cautiously.</p>
+    <details style="margin-top:10px"><summary>Slow-motion clip?</summary>
+      <label class="f" style="margin-top:8px">Real capture rate (frames per second)
+        <span class="in"><input id="fps" type="number" inputmode="decimal" placeholder="for example 240"></span></label>
+    </details>
+    <button class="go" id="go" disabled>Analyse</button>
+    <p class="hint err" id="formerr" hidden></p>
+  </div>
+  <div class="card" id="samplescard" hidden>
+    <h2>Or try a sample clip</h2>
+    <div class="chips" id="samples"></div>
+    <p class="hint">Public research footage (Arellano et al. 2015, CC BY).</p>
+  </div>
+  <div class="card">
+    <h2>Filming checklist</h2>
+    <ul class="check">
+      <li>Camera level, at hip height, directly side-on to the treadmill</li>
+      <li>Whole body in frame, from head to feet</li>
+      <li>10 seconds or more at a steady speed</li>
+      <li>60 frames per second or more if the phone allows</li>
+      <li>Good light, nobody walking in front</li>
+    </ul>
+  </div>
+</aside>
+
+<div id="stage">
+  <div id="empty">
+    <div>
+      <h3>One question, answered carefully: are you landing too far in front of yourself?</h3>
+      <p>The report shows where your foot lands relative to your hips, how your shin is angled just after landing, and how both compare with treadmill runners at the same speed. If the clip is not good enough to tell, it says so instead of guessing.</p>
+    </div>
+    <svg viewBox="0 0 240 260" role="img" aria-label="Diagram: a vertical line through the hip, and the horizontal distance from that line to the ankle of the landing foot">
+      <line x1="104" y1="40" x2="104" y2="236" stroke="var(--muted)" stroke-dasharray="4 4"/>
+      <g stroke="var(--ink)" stroke-width="5" stroke-linecap="round" fill="none">
+        <circle cx="118" cy="26" r="11" fill="none" stroke-width="4"/>
+        <path d="M112 42 L104 110"/><path d="M110 56 L132 84 L150 74"/><path d="M110 56 L88 86 L72 78" opacity=".45"/>
+        <path d="M104 110 L80 164 L48 196 L34 202" opacity=".45"/>
+      </g>
+      <g stroke="var(--left)" stroke-width="5" stroke-linecap="round" fill="none"><path d="M104 110 L138 164 L158 222 L180 216"/></g>
+      <circle cx="158" cy="222" r="5" fill="var(--left)"/>
+      <line x1="20" y1="232" x2="220" y2="232" stroke="var(--line)" stroke-width="3"/>
+      <g stroke="var(--accent)" stroke-width="3"><line x1="104" y1="246" x2="158" y2="246"/><path d="M152 241 L158 246 L152 251" fill="none"/></g>
+      <text x="131" y="259" text-anchor="middle" style="fill:var(--accent)">reach</text>
+    </svg>
+  </div>
+  <div id="busy" hidden><div style="font:600 20px var(--serif)" id="busymsg">Working</div><div class="bar"><i></i></div><div class="hint">A 10 second clip takes roughly 10 to 20 seconds.</div></div>
+  <div id="report" hidden></div>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function h(tag,attrs,...kids){const svg=['svg','line','rect','circle','text','g','path','polygon'].includes(tag);
+  const e=svg?document.createElementNS('http://www.w3.org/2000/svg',tag):document.createElement(tag);
+  for(const[k,v]of Object.entries(attrs||{})){if(v==null||v===false)continue;if(k==='style'&&typeof v==='object')Object.assign(e.style,v);else e.setAttribute(k,v);}
+  for(const k of kids.flat()){if(k==null||k===false)continue;e.append(k.nodeType?k:document.createTextNode(String(k)));}return e;}
+const LEVEL={likely:['Likely','Overstriding is likely','--likely'],possible:['Possible','Overstriding is possible','--possible'],
+  not_detected:['Not detected','No overstriding detected','--clear'],inconclusive:['Could not judge','This clip could not be judged','--unknown']};
+const fmt=(v,unit)=>v==null?'–':unit==='leg lengths'?v.toFixed(2):v.toFixed(0);
+const ord=p=>{p=Math.round(p);if(p>=95)return'above the 95th percentile';if(p<=5)return'below the 5th percentile';
+  const s=(p%100>=11&&p%100<=13)?'th':({1:'st',2:'nd',3:'rd'})[p%10]||'th';return`${p}${s} percentile`;};
+let file=null;
+function setFile(f){file=f;$('dropname').textContent=f?f.name:'Choose a video';$('dropsub').textContent=f?(f.size/1e6).toFixed(1)+' MB':'or drop one here. It stays on this computer.';$('go').disabled=!f;}
+$('file').onchange=e=>setFile(e.target.files[0]||null);
+const drop=$('drop');
+['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>{if(e.dataTransfer.files[0])setFile(e.dataTransfer.files[0])});
+function params(){const q=new URLSearchParams();let s=parseFloat($('speed').value);
+  if(s>0){const u=$('unit').value;q.set('speed',(u==='km/h'?s/3.6:u==='mph'?s*0.44704:s).toFixed(3));}
+  let ht=parseFloat($('height').value);if(ht>0)q.set('height',($('hunit').value==='in'?ht*2.54:ht).toFixed(1));
+  const f=parseFloat($('fps').value);if(f>0)q.set('fps',f);return q;}
+function show(which){for(const id of['empty','busy','report'])$(id).hidden=id!==which;}
+function fail(msg){show('report');$('report').replaceChildren(h('div',{class:'verdict',style:{'--v':'var(--likely)'}},h('div',{class:'kicker'},'Something went wrong'),h('p',{},msg)));$('go').disabled=!file;}
+async function start(url,body){$('formerr').hidden=true;$('go').disabled=true;show('busy');$('busymsg').textContent=body?'Uploading':'Starting';
+  try{const r=await fetch(url,{method:'POST',body});const j=await r.json();if(!r.ok)return fail(j.error||'The server refused the request.');history.replaceState(null,'','#job='+j.job);poll(j.job);}
+  catch(e){fail('Could not reach the gaitcoach server.');}}
+async function poll(id){try{const j=await(await fetch('/api/jobs/'+id)).json();
+  if(j.status==='done'){render(j.findings,id);$('go').disabled=!file;return;}
+  if(j.status==='error')return fail(j.error);
+  $('busymsg').textContent=j.stage||'Working';setTimeout(()=>poll(id),700);}catch(e){fail('Lost contact with the gaitcoach server.');}}
+$('go').onclick=()=>{if(!file)return;const q=params();q.set('name',file.name);start('/api/analyze?'+q,file);};
+fetch('/api/samples').then(r=>r.json()).then(j=>{if(!j.samples.length)return;$('samplescard').hidden=false;
+  for(const s of j.samples)$('samples').append(h('button',{class:'chip',type:'button'},s.replace(/\.[^.]+$/,'')))
+  $('samples').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;const name=j.samples.find(s=>s.startsWith(b.textContent+'.'));const q=params();q.set('clip',name);start('/api/analyze_sample?'+q);};});
+
+const resume=location.hash.match(/^#job=([a-f0-9]+)$/);if(resume){show('busy');poll(resume[1]);}
+
+function rangeBar(s,v){ // reference band with the runner's median and middle half of landings
+  const W=560,H=64,pad=14,R=s.reference;
+  let lo=Math.min(R['10'],s.q25),hi=Math.max(R['90'],s.q75);const m=(hi-lo)*0.12||1;lo-=m;hi+=m;
+  const x=t=>pad+(t-lo)/(hi-lo)*(W-2*pad);
+  const col=s.percentile>=v.likely_percentile?'var(--likely)':s.percentile>=v.possible_percentile?'var(--possible)':'var(--clear)';
+  return h('svg',{viewBox:`0 0 ${W} ${H}`,width:'100%',role:'img','aria-label':`${s.label}: your median ${fmt(s.median,s.unit)} ${s.unit}; reference runners' middle half ${fmt(R['25'],s.unit)} to ${fmt(R['75'],s.unit)}`},
+    h('rect',{x:x(R['10']),y:24,width:x(R['90'])-x(R['10']),height:14,fill:'var(--band)',rx:2}),
+    h('rect',{x:x(R['25']),y:24,width:x(R['75'])-x(R['25']),height:14,fill:'var(--band2)',rx:2}),
+    h('line',{x1:x(R['50']),x2:x(R['50']),y1:22,y2:40,stroke:'var(--muted)','stroke-width':1.5}),
+    ...['10','50','90'].map(p=>h('text',{x:x(R[p]),y:54,'text-anchor':'middle'},fmt(R[p],s.unit))),
+    h('text',{x:x(R['10']),y:16,'text-anchor':'start'},'reference runners: 10th to 90th percentile'),
+    h('line',{x1:x(s.q25),x2:x(s.q75),y1:31,y2:31,stroke:col,'stroke-width':3,'stroke-linecap':'round'}),
+    h('circle',{cx:x(s.median),cy:31,r:7,fill:col,stroke:'var(--card)','stroke-width':2}));
+}
+function stepChart(f){const steps=f.steps.filter(s=>s.reach_ic!=null);if(steps.length<2)return null;
+  const W=760,H=170,pl=40,pr=10,pt=12,pb=26,ref=f.verdict.signs.find(s=>s.id==='reach_ic').reference;
+  const ys=steps.map(s=>s.reach_ic).concat([ref['10'],ref['90']]);let lo=Math.min(...ys),hi=Math.max(...ys);const m=(hi-lo)*0.1;lo-=m;hi+=m;
+  const t0=steps[0].t_contact,t1=steps[steps.length-1].t_contact;
+  const x=t=>pl+(t-t0)/(t1-t0)*(W-pl-pr),y=v=>pt+(hi-v)/(hi-lo)*(H-pt-pb);
+  const g=h('svg',{viewBox:`0 0 ${W} ${H}`,width:'100%',role:'img','aria-label':'Foot-ahead-of-hip distance for each landing over the clip'},
+    h('rect',{x:pl,y:y(ref['90']),width:W-pl-pr,height:y(ref['10'])-y(ref['90']),fill:'var(--band)'}),
+    h('rect',{x:pl,y:y(ref['75']),width:W-pl-pr,height:y(ref['25'])-y(ref['75']),fill:'var(--band2)'}),
+    ...[lo+m,(lo+hi)/2,hi-m].map(v=>h('text',{x:pl-6,y:y(v)+4,'text-anchor':'end'},v.toFixed(2))),
+    h('text',{x:pl,y:H-6},'0 s'),h('text',{x:W-pr,y:H-6,'text-anchor':'end'},(t1-t0).toFixed(1)+' s'));
+  for(const s of steps){const cx=x(s.t_contact),cy=y(s.reach_ic);
+    const title=`Landing ${s.index+1}${s.side!=='unknown'?' ('+s.side+')':''}: ${s.reach_ic.toFixed(2)} leg lengths`;
+    const mark=s.side==='right'?h('rect',{x:cx-4.5,y:cy-4.5,width:9,height:9,fill:'var(--right)',stroke:'var(--card)','stroke-width':1.5})
+      :h('circle',{cx,cy,r:5,fill:s.side==='left'?'var(--left)':'var(--muted)',stroke:'var(--card)','stroke-width':1.5});
+    const tt=document.createElementNS('http://www.w3.org/2000/svg','title');tt.textContent=title;mark.append(tt);g.append(mark);}
+  return g;}
+function render(f,job){const v=f.verdict,[kick,head,cv]=LEVEL[v.level],R=$('report');const out=[];
+  out.push(h('div',{class:'verdict',style:{'--v':`var(${cv})`}},h('div',{class:'kicker'},'Overstriding · '+kick),h('h3',{},head),
+    v.level==='inconclusive'?h('ul',{class:'reasons'},f.quality.reasons.map(r=>h('li',{},r))):h('p',{},f.feedback.summary.replace(/^[^.]*\.\s*/,'')),
+    h('div',{class:'src'},f.video+' · wording: '+(f.feedback.source==='template'?'fixed template':'local model '+f.feedback.source.replace('ollama:','')+', checked against the measurements'))));
+  if(f.key_frames&&f.key_frames.length)out.push(h('section',{},h('h2',{},'Your landings'),
+    h('div',{class:'film'},f.key_frames.map(k=>h('figure',{},h('img',{src:`/jobs/${job}/${k.file}`,alt:`Frame at landing ${k.step+1}, foot ${k.reach_ic.toFixed(2)} leg lengths ahead of the hip`,loading:'lazy'}),
+      h('figcaption',{},h('span',{},k.t.toFixed(2)+' s'+(k.side!=='unknown'?' · '+k.side:'')),h('span',{},k.reach_ic.toFixed(2)))))),
+    h('p',{class:'legend'},h('b',{style:{background:'#fff',outline:'1px solid var(--line)'}}),'vertical line through the hip  ',h('b',{style:{background:'#ffaa28'}}),'distance to the ankle at landing  ',h('b',{style:{background:'#3cc8be'}}),'landing leg')));
+  if(v.signs.length){const sec=h('section',{},h('h2',{},'The two signs'));
+    for(const s of v.signs){const legs=Object.entries(s.by_leg).map(([k,o])=>`${k} ${fmt(o.median,s.unit)}`).join(' · ');
+      const note=f.rule.signs[s.id];
+      sec.append(h('div',{class:'sign'},
+        h('div',{},h('div',{class:'name'},s.label,h('span',{class:'tier',title:'Evidence tier: A strongest, D weakest'},'tier '+s.evidence_tier)),
+          h('div',{class:'val'},fmt(s.median,s.unit),' ',h('small',{},s.unit)),
+          h('div',{class:'pct'},ord(s.percentile)+' at your speed'),legs&&h('div',{class:'pct'},legs)),
+        h('div',{},rangeBar(s,v)),
+        h('details',{},h('summary',{},'How this is measured and what supports it'),h('p',{},s.definition),h('p',{},note.evidence_note),
+          h('p',{},`Dot: the median of your ${s.n} landings. Bar through it: the middle half of your landings. Shaded band: reference runners at the same speed.`))));}
+    out.push(sec);
+    const ch=stepChart(f);if(ch)out.push(h('section',{},h('h2',{},'Every landing'),ch,
+      h('p',{class:'legend'},'Foot ahead of hip, in leg lengths, at each landing. ',f.summary.sides_resolved?'● left   ■ right. ':'','Shaded: reference runners at the same speed.')));
+    const sm=f.summary,sp=f.speed,cr=sm.cadence_reference;
+    out.push(h('section',{},h('h2',{},'Clip facts'),h('div',{class:'tiles'},
+      h('div',{class:'tile'},h('div',{class:'k'},'Step rate'),h('div',{class:'n'},sm.cadence_spm.toFixed(0)),h('div',{class:'s'},`per minute · typical ${cr['10'].toFixed(0)} to ${cr['90'].toFixed(0)}`)),
+      h('div',{class:'tile'},h('div',{class:'k'},'Landings measured'),h('div',{class:'n'},sm.steps),h('div',{class:'s'},`rhythm steady to ${sm.rhythm_scatter_ms.toFixed(0)} ms`)),
+      h('div',{class:'tile'},h('div',{class:'k'},'Speed'),h('div',{class:'n'},sp.speed_ms?(sp.speed_ms*3.6).toFixed(1):sp.ll_per_s.toFixed(1)),h('div',{class:'s'},(sp.speed_ms?'km/h · ':'leg lengths/s · ')+sp.source)),
+      h('div',{class:'tile'},h('div',{class:'k'},'Video'),h('div',{class:'n'},f.frame.fps.toFixed(0)),h('div',{class:'s'},`frames/s · ${f.frame.width}×${f.frame.height}`)))));}
+  if(f.feedback.cues.length)out.push(h('section',{},h('h2',{},v.level==='inconclusive'?'What to do':'What to try'),h('ol',{class:'cues'},f.feedback.cues.map(c=>
+    h('li',{},h('div',{},c.text,h('span',{class:'tier'},'tier '+c.evidence_tier),c.citations.length?h('div',{class:'cite'},c.citations.map(k=>f.rule.citations[k]).join(' ')):null))))));
+  const notes=[...v.notes,...f.quality.warnings];
+  if(notes.length)out.push(h('section',{},h('h2',{},'Caveats for this clip'),h('ul',{class:'notes'},notes.map(n=>h('li',{},n)))));
+  out.push(h('section',{class:'method'},h('details',{},h('summary',{},'Method and sources'),
+    h('p',{},f.rule.thresholds_note),h('p',{},'Reference: '+f.rule.reference.population+'. '+f.rule.reference.method),
+    h('ul',{},Object.values(f.rule.citations).map(c=>h('li',{},c))),
+    h('p',{},'This is a description of one clip, not medical advice. Evidence tiers: A randomised trials, B consistent laboratory studies, C expert consensus or single studies, D untested.'))));
+  R.replaceChildren(...out);show('report');window.scrollTo({top:0,behavior:'smooth'});}
+</script>
+</body>
+</html>

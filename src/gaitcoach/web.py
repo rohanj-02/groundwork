@@ -1,0 +1,154 @@
+"""Local web interface: upload a clip, get the report. Standard library only.
+
+Everything runs on this machine; uploads are stored under out/web/ and never
+leave it.
+"""
+from __future__ import annotations
+
+import json
+import re
+import threading
+import traceback
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib import resources
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+REPO = Path(__file__).resolve().parents[2]
+JOBS_DIR = REPO / "out" / "web"
+CLIPS_DIR = REPO / "data" / "clips"
+CACHE_DIR = REPO / "data" / "cache"
+MAX_UPLOAD = 600 * 1024 * 1024
+_VIDEO_EXT = {".mp4", ".mov", ".m4v", ".avi", ".webm", ".mkv"}
+_SAFE = re.compile(r"^[A-Za-z0-9_.-]+$")
+
+_jobs: dict[str, dict] = {}
+_lock = threading.Lock()
+_pool = ThreadPoolExecutor(max_workers=1)     # pose tracking is heavy; one clip at a time
+_llm: str | None = None
+
+
+def _num(q: dict, key: str, lo: float, hi: float) -> float | None:
+    try:
+        v = float(q.get(key, [""])[0])
+    except ValueError:
+        return None
+    return v if lo <= v <= hi else None
+
+
+def _run(job_id: str, video: Path, params: dict, pose_cache: Path | None):
+    from .pipeline import analyze_video
+
+    def progress(msg: str):
+        with _lock:
+            _jobs[job_id]["stage"] = msg
+    try:
+        findings = analyze_video(video, JOBS_DIR / job_id, llm_model=_llm, progress=progress,
+                                 pose_cache=pose_cache, **params)
+        (JOBS_DIR / job_id / "findings.json").write_text(json.dumps(findings, indent=1))
+        with _lock:
+            _jobs[job_id].update(status="done", findings=findings)
+    except Exception as e:
+        traceback.print_exc()
+        with _lock:
+            _jobs[job_id].update(status="error", error=f"{type(e).__name__}: {e}")
+
+
+def _submit(video: Path, params: dict, job_id: str, pose_cache: Path | None = None) -> str:
+    with _lock:
+        _jobs[job_id] = {"status": "running", "stage": "Waiting to start", "video": video.name}
+    _pool.submit(_run, job_id, video, params, pose_cache)
+    return job_id
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "gaitcoach"
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def _send(self, code: int, body: bytes, ctype: str):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, obj, code: int = 200):
+        self._send(code, json.dumps(obj).encode(), "application/json")
+
+    def _params(self, q: dict) -> dict:
+        return {"speed_ms": _num(q, "speed", 1.0, 8.0), "height_cm": _num(q, "height", 120, 220),
+                "capture_fps": _num(q, "fps", 24, 1000)}
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        parts = [p for p in url.path.split("/") if p]
+        if not parts:
+            html = resources.files("gaitcoach").joinpath("webui/index.html").read_bytes()
+            return self._send(200, html, "text/html; charset=utf-8")
+        if parts == ["api", "samples"]:
+            clips = sorted(p.name for p in CLIPS_DIR.glob("*") if p.suffix.lower() in _VIDEO_EXT) if CLIPS_DIR.exists() else []
+            return self._json({"samples": clips, "llm": _llm})
+        if len(parts) == 3 and parts[:2] == ["api", "jobs"]:
+            with _lock:
+                job = dict(_jobs.get(parts[2], {}))
+            return self._json(job, 200 if job else 404)
+        if len(parts) == 3 and parts[0] == "jobs" and _SAFE.match(parts[1]) and _SAFE.match(parts[2]) \
+                and parts[2].endswith(".jpg"):
+            f = JOBS_DIR / parts[1] / parts[2]
+            if f.is_file():
+                return self._send(200, f.read_bytes(), "image/jpeg")
+        self._json({"error": "not found"}, 404)
+
+    def do_POST(self):
+        url = urlparse(self.path)
+        q = parse_qs(url.query)
+        job_id = uuid.uuid4().hex[:12]
+        if url.path == "/api/analyze_sample":
+            name = q.get("clip", [""])[0]
+            video = CLIPS_DIR / name
+            if not _SAFE.match(name) or not video.is_file():
+                return self._json({"error": "unknown sample"}, 404)
+            m = re.search(r"(s\d{3})", name)
+            cache = CACHE_DIR / f"{m.group(1)}.npz" if m else None
+            return self._json({"job": _submit(video, self._params(q), job_id, cache)})
+        if url.path == "/api/analyze":
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0:
+                return self._json({"error": "empty upload"}, 400)
+            if length > MAX_UPLOAD:
+                return self._json({"error": "file is larger than 600 MB"}, 413)
+            ext = Path(q.get("name", ["clip.mp4"])[0]).suffix.lower()
+            if ext not in _VIDEO_EXT:
+                return self._json({"error": f"unsupported file type {ext or '(none)'}"}, 400)
+            d = JOBS_DIR / job_id
+            d.mkdir(parents=True, exist_ok=True)
+            video = d / f"upload{ext}"
+            with open(video, "wb") as fh:
+                left = length
+                while left > 0:
+                    chunk = self.rfile.read(min(1 << 20, left))
+                    if not chunk:
+                        break
+                    fh.write(chunk)
+                    left -= len(chunk)
+            if left:
+                return self._json({"error": "upload was cut off"}, 400)
+            return self._json({"job": _submit(video, self._params(q), job_id)})
+        self._json({"error": "not found"}, 404)
+
+
+def serve(host: str = "127.0.0.1", port: int = 8642, llm: str | None = None):
+    global _llm
+    _llm = llm
+    JOBS_DIR.mkdir(parents=True, exist_ok=True)
+    httpd = ThreadingHTTPServer((host, port), Handler)
+    print(f"gaitcoach is running at http://{host}:{port}  (Ctrl+C to stop)", flush=True)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
