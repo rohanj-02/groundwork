@@ -12,7 +12,7 @@ from . import feedback as fb
 from . import quality, reference
 from .pose import PoseSeq, extract
 from .side import SideAnalysis, analyze_side
-from .verdict import judge, load_rule, resolve_speed
+from .verdict import cadence_context, judge, load_rule, resolve_speed
 
 DEFAULT_MODEL = Path(__file__).resolve().parents[2] / "models" / "pose_landmarker_heavy.task"
 
@@ -50,29 +50,39 @@ def build_findings(pose: PoseSeq, speed_ms: float | None = None, height_cm: floa
             "cadence_spm": side.cadence_spm, "steps": len(side.steps), "facing": side.facing,
             "rhythm_scatter_ms": side.contact_scatter_ms, "sides_resolved": side.sides_resolved, "leg_px": side.leg_px,
         }
+    speed = None
     if q["ok"]:
         speed = resolve_speed(side, speed_ms, height_cm)
         findings["speed"] = speed
         findings["verdict"] = judge(side, rule, speed)
-        findings["summary"]["cadence_reference"] = {
-            p: reference.expected("cadence_spm", reference.clamp_speed(speed["ll_per_s"])[0], float(p))
-            for p in ("10", "50", "90")}
+        cc = cadence_context(side.cadence_spm, speed)
+        findings["summary"]["cadence_reference"] = {p: cc["reference"][p] for p in ("10", "50", "90")}
+        findings["summary"]["cadence_context"] = cc
     findings["rule"] = {
         "thresholds_note": " ".join(rule["thresholds"]["note"].split()),
         "signs": {s["id"]: {"evidence_note": " ".join(s["evidence_note"].split()), "citations": s["citations"]}
-                  for s in rule["signs"]},
+                  for s in rule["signs"] + rule.get("supporting", [])},
         "citations": rule["citations"],
-        "reference": {k: reference.load()[k] for k in ("source", "population", "method")},
+        "reference": reference.describe(speed["ll_per_s"] if speed else float("nan")),
+        "tiers": rule.get("tiers", {}),
+        "cadence_note": " ".join(rule.get("cadence_note", "").split()),
+        "summary": " ".join(rule["summary"].split()),
     }
     findings = _clean(findings)
-    out = fb.ollama_feedback(findings, rule, llm_model) if llm_model else fb.template(findings, rule)
-    cues = {c["id"]: c for c in rule["cues"]}
-    findings["feedback"] = {
-        "summary": out["summary"], "source": out["source"], "rejected": out.get("rejected", []),
-        "cues": [{"id": i, "text": cues[i]["text"], "evidence_tier": cues[i]["evidence_tier"],
-                  "citations": cues[i]["citations"]} for i in out["cue_ids"]],
-    }
+    findings["advice"] = _clean(fb.advice(findings, rule))
+    attach_feedback(findings, rule, llm_model)
     return findings, side
+
+
+def attach_feedback(findings: dict, rule: dict, llm_model: str | None = None) -> dict:
+    """Set findings["feedback"]: the fixed template, or a local model's wording that passed the validator.
+
+    The single place feedback is assembled (build_findings uses it for the template, analyze_video
+    again for the model after the landing frames are saved)."""
+    base = {k: v for k, v in findings.items() if k != "feedback"}
+    out = fb.ollama_feedback(base, rule, llm_model) if llm_model else fb.template(base, rule)
+    findings["feedback"] = fb.feedback_block(out, rule)
+    return findings
 
 
 def key_frames(video: Path, pose: PoseSeq, side: SideAnalysis, out_dir: Path, n: int = 6) -> list[dict]:
@@ -150,12 +160,5 @@ def analyze_video(video: Path, out_dir: Path, speed_ms: float | None = None, hei
         findings["key_frames"] = []
     if llm_model:
         progress("Writing feedback")
-        from .verdict import load_rule as _lr
-        rule = _lr("overstride")
-        out = fb.ollama_feedback(findings, rule, llm_model)
-        cues = {c["id"]: c for c in rule["cues"]}
-        findings["feedback"] = {
-            "summary": out["summary"], "source": out["source"], "rejected": out.get("rejected", []),
-            "cues": [{"id": i, "text": cues[i]["text"], "evidence_tier": cues[i]["evidence_tier"],
-                      "citations": cues[i]["citations"]} for i in out["cue_ids"]]}
+        attach_feedback(findings, load_rule("overstride"), llm_model)
     return findings

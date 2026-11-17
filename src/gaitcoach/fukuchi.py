@@ -227,3 +227,26 @@ def to_pose(trial: Trial, fps: float = MARKER_HZ, noise_px: float = 0.0, seed: i
 
 def subjects(root: Path) -> list[str]:
     return sorted(p.name[:7] for p in root.glob("RBDS*static.txt"))
+
+
+def duplicate_trials(root: Path) -> set[tuple[str, str]]:
+    """(subject, speed) trials whose marker file is byte-identical to a slower trial of the same runner.
+
+    In the figshare release RBDS029, RBDS030 and RBDS032 carry one recording
+    under all three speeds (found by the Krumm 2026 cross-check: their "3.5" and
+    "4.5 m/s" trials step like 2.5 m/s). The slowest copy is kept.
+    """
+    import hashlib
+
+    dups = set()
+    for s in subjects(root):
+        seen = set()
+        for sp in sorted(SPEEDS, key=SPEEDS.get):
+            f = root / f"{s}run{sp}markers.txt"
+            if not f.exists():
+                continue
+            h = hashlib.sha1(f.read_bytes()).hexdigest()
+            if h in seen:
+                dups.add((s, sp))
+            seen.add(h)
+    return dups

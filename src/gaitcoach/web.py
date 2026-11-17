@@ -22,7 +22,16 @@ CLIPS_DIR = REPO / "data" / "clips"
 CACHE_DIR = REPO / "data" / "cache"
 MAX_UPLOAD = 600 * 1024 * 1024
 _VIDEO_EXT = {".mp4", ".mov", ".m4v", ".avi", ".webm", ".mkv"}
-_SAFE = re.compile(r"^[A-Za-z0-9_.-]+$")
+# A single path component that cannot be "." or ".." or a hidden file.
+_SAFE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
+
+
+def _inside(base: Path, *parts: str) -> Path | None:
+    """base/parts if every part is a safe name and the result stays inside base, else None."""
+    if not all(_SAFE.match(p) for p in parts):
+        return None
+    f = base.joinpath(*parts).resolve()
+    return f if f.is_relative_to(base.resolve()) else None
 
 _jobs: dict[str, dict] = {}
 _lock = threading.Lock()
@@ -97,10 +106,9 @@ class Handler(BaseHTTPRequestHandler):
             with _lock:
                 job = dict(_jobs.get(parts[2], {}))
             return self._json(job, 200 if job else 404)
-        if len(parts) == 3 and parts[0] == "jobs" and _SAFE.match(parts[1]) and _SAFE.match(parts[2]) \
-                and parts[2].endswith(".jpg"):
-            f = JOBS_DIR / parts[1] / parts[2]
-            if f.is_file():
+        if len(parts) == 3 and parts[0] == "jobs" and parts[2].endswith(".jpg"):
+            f = _inside(JOBS_DIR, parts[1], parts[2])
+            if f is not None and f.is_file():
                 return self._send(200, f.read_bytes(), "image/jpeg")
         self._json({"error": "not found"}, 404)
 
@@ -110,8 +118,8 @@ class Handler(BaseHTTPRequestHandler):
         job_id = uuid.uuid4().hex[:12]
         if url.path == "/api/analyze_sample":
             name = q.get("clip", [""])[0]
-            video = CLIPS_DIR / name
-            if not _SAFE.match(name) or not video.is_file():
+            video = _inside(CLIPS_DIR, name)
+            if video is None or not video.is_file():
                 return self._json({"error": "unknown sample"}, 404)
             m = re.search(r"(s\d{3})", name)
             cache = CACHE_DIR / f"{m.group(1)}.npz" if m else None

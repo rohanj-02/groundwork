@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from gaitcoach.fukuchi import SPEEDS, load_trial, subjects, to_pose, truth_landings
+from gaitcoach.fukuchi import SPEEDS, duplicate_trials, load_trial, subjects, to_pose, truth_landings
 from gaitcoach.side import analyze_side
 
 REPO = Path(__file__).resolve().parents[1]
@@ -24,16 +24,20 @@ CACHE = REPO / "data/cache/fukuchi_trials.pkl"
 
 
 def load_all():
+    """Every Fukuchi running trial, minus the duplicated recordings (see fukuchi.duplicate_trials)."""
     if CACHE.exists():
-        return pickle.load(open(CACHE, "rb"))
-    trials = []
-    for s in subjects(ROOT):
-        for sp in SPEEDS:
-            if (ROOT / f"{s}run{sp}markers.txt").exists():
-                trials.append(load_trial(ROOT, s, sp))
-    CACHE.parent.mkdir(parents=True, exist_ok=True)
-    pickle.dump(trials, open(CACHE, "wb"))
-    return trials
+        trials = pickle.load(open(CACHE, "rb"))
+    else:
+        trials = []
+        for s in subjects(ROOT):
+            for sp in SPEEDS:
+                if (ROOT / f"{s}run{sp}markers.txt").exists():
+                    trials.append(load_trial(ROOT, s, sp))
+        CACHE.parent.mkdir(parents=True, exist_ok=True)
+        pickle.dump(trials, open(CACHE, "wb"))
+    key = {v: k for k, v in SPEEDS.items()}
+    dups = duplicate_trials(ROOT)
+    return [t for t in trials if (t.subject, key[t.speed_ms]) not in dups]
 
 
 def evaluate(trials, fps, noise, **kw):

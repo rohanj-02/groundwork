@@ -35,8 +35,17 @@ _PARTS = ("hip", "knee", "ankle", "heel", "toe")
 # stance in front of the hip (10-90% of runners: 0.60-0.80), because the foot
 # rolls and the hip slows during braking. Speed from video is therefore +-15%.
 STANCE_SPEED_RATIO = 0.70
-# Peak forward reach precedes force-plate contact by ~30 ms at 2.5-4.5 m/s.
+# Peak forward reach precedes force-plate contact by ~30 ms at 2.5-4.5 m/s
+# (Fukuchi 2017; confirmed on Krumm 2026: best fit 29.7-30.0 ms at 30-250 fps).
 PEAK_TO_CONTACT_S = 0.03
+# Belt speed from the lowest toe in the image (label-free: per frame, whichever toe
+# is lower is the one on the belt), as its backward image speed from 0.25 to 0.55
+# step periods after contact. With a fixed camera this equals belt speed: ratio 1.00
+# (10-90% of runners 0.98-1.02) in both Fukuchi 2017 and Krumm 2026 at 30-50 fps
+# with 10 mm keypoint jitter (scripts/validate_krumm.py). Not yet confirmed on real
+# video: on s003 a later window (0.3-0.6) reads 9% lower, so callers should treat
+# it as +-10% until a treadmill video with known speed and leg length is checked.
+TOE_WINDOW = (0.25, 0.55)
 
 
 @dataclass
@@ -63,6 +72,7 @@ class SideAnalysis:
     contact_scatter_ms: float       # spread of contact times around a perfectly even rhythm
     sides_resolved: bool
     stance_foot_speed: float = float("nan")   # raw backward speed of the planted ankle relative to the hip
+    toe_speed: float = float("nan")           # backward image speed of the lowest toe in mid-stance (see TOE_WINDOW)
     steps: list[Step] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
 
@@ -144,6 +154,21 @@ def _interp(f: np.ndarray, t: float) -> float:
     return float((1 - w) * f[i] + w * f[i + 1])
 
 
+def _toe_speed(pose: PoseSeq, d: int, leg_px: float, t_contacts: np.ndarray, step_frames: float) -> float:
+    """Belt speed in leg lengths per second from the lowest toe (see TOE_WINDOW); NaN if under 3 steps measure."""
+    toes = np.stack([pose.pt("l_toe"), pose.pt("r_toe")])          # (2, frames, xy)
+    y = np.where(np.isfinite(toes[:, :, 1]), toes[:, :, 1], -np.inf)
+    n = toes.shape[1]
+    x = toes[np.argmax(y, axis=0), np.arange(n), 0]
+    vals = []
+    for t in t_contacts:
+        i = np.arange(int(np.ceil(t + TOE_WINDOW[0] * step_frames)), int(np.floor(t + TOE_WINDOW[1] * step_frames)) + 1)
+        i = i[(i >= 0) & (i < n)]
+        if len(i) >= 2 and np.isfinite(x[i]).all():
+            vals.append(-d * np.polyfit(i, x[i], 1)[0] * pose.fps / leg_px)
+    return float(np.median(vals)) if len(vals) >= 3 else float("nan")
+
+
 def _contact_time(f: np.ndarray, p: int, v: float, method: str, fps: float, alpha: float, delay_s: float) -> float:
     """Fractional frame of initial contact for the step whose reach peaks at frame p."""
     if method == "peak_delay":
@@ -205,7 +230,12 @@ def analyze_side(pose: PoseSeq, lr_delay_s: float = 0.03, contact_method: str = 
     idx = np.arange(len(f))
     good = np.isfinite(f)
     f_filled = np.interp(idx, idx[good], f[good])
-    min_gap = max(2, int(round(0.2 * fps)))        # 0.2 s between steps = 300 steps/min
+    # The spacing floor is deliberately far above any running step rate (0.12 s =
+    # 500 steps/min); the prominence is what rejects jitter. A floor near real
+    # step rates (0.2 s was used before) silently drops every other landing when
+    # the frame rate is overstated, leaving a plausible-looking step rate that the
+    # quality gate cannot catch. With all landings kept, the doubled rate is refused.
+    min_gap = max(2, int(round(0.12 * fps)))
     peaks, _ = find_peaks(f_filled, distance=min_gap, prominence=0.15)
     peaks = np.array([p for p in peaks if good[p]], dtype=int)
     if len(peaks) < 4:
@@ -270,6 +300,9 @@ def analyze_side(pose: PoseSeq, lr_delay_s: float = 0.03, contact_method: str = 
     slope, intercept = np.polyfit(k, tc, 1)
     res.cadence_spm = float(60.0 * fps / slope)
     res.contact_scatter_ms = float(np.std(tc - (slope * k + intercept)) / fps * 1000.0)
+    res.toe_speed = _toe_speed(pose, d, leg_px, tc, float(slope))
+    if np.isfinite(res.toe_speed) and res.toe_speed > 0:
+        res.belt_speed = res.toe_speed
 
     # Which parity is the left leg: majority vote of the model's label at each peak.
     labels = np.array([r["label"] for r in raw])

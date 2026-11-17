@@ -98,6 +98,14 @@ ul.reasons{margin:10px 0 0;padding-left:20px;font-size:16px}
 ul.reasons li{margin:6px 0}
 .method p,.method li{font-size:13px;color:var(--muted);max-width:90ch}
 .err{color:var(--likely)}
+.conf{display:inline-block;margin-top:10px;font:600 12px var(--sans);letter-spacing:.04em;border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:var(--muted)}
+.conf b{color:var(--ink)}
+.prose{max-width:72ch;margin:0 0 12px}
+.info{font:600 11px var(--mono);color:var(--muted);border:1px dashed var(--line);border-radius:3px;padding:0 5px;margin-left:6px}
+ul.factors{margin:8px 0 0;padding-left:18px;font-size:14px}
+ul.factors li{margin:4px 0}
+ul.factors li.ok{color:var(--muted)}
+.target{display:block;margin-top:4px;font-weight:600}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -182,7 +190,7 @@ function h(tag,attrs,...kids){const svg=['svg','line','rect','circle','text','g'
   for(const k of kids.flat()){if(k==null||k===false)continue;e.append(k.nodeType?k:document.createTextNode(String(k)));}return e;}
 const LEVEL={likely:['Likely','Overstriding is likely','--likely'],possible:['Possible','Overstriding is possible','--possible'],
   not_detected:['Not detected','No overstriding detected','--clear'],inconclusive:['Could not judge','This clip could not be judged','--unknown']};
-const fmt=(v,unit)=>v==null?'–':unit==='leg lengths'?v.toFixed(2):v.toFixed(0);
+const fmt=(v,unit)=>{if(v==null)return'–';const s=unit==='leg lengths'?v.toFixed(2):v.toFixed(0);return Number(s)===0?s.replace('-',''):s;};
 const ord=p=>{p=Math.round(p);if(p>=95)return'above the 95th percentile';if(p<=5)return'below the 5th percentile';
   const s=(p%100>=11&&p%100<=13)?'th':({1:'st',2:'nd',3:'rd'})[p%10]||'th';return`${p}${s} percentile`;};
 let file=null;
@@ -212,11 +220,11 @@ fetch('/api/samples').then(r=>r.json()).then(j=>{if(!j.samples.length)return;$('
 
 const resume=location.hash.match(/^#job=([a-f0-9]+)$/);if(resume){show('busy');poll(resume[1]);}
 
-function rangeBar(s,v){ // reference band with the runner's median and middle half of landings
+function rangeBar(s,v,info){ // reference band with the runner's median and middle half of landings
   const W=560,H=64,pad=14,R=s.reference;
   let lo=Math.min(R['10'],s.q25),hi=Math.max(R['90'],s.q75);const m=(hi-lo)*0.12||1;lo-=m;hi+=m;
   const x=t=>pad+(t-lo)/(hi-lo)*(W-2*pad);
-  const col=s.percentile>=v.likely_percentile?'var(--likely)':s.percentile>=v.possible_percentile?'var(--possible)':'var(--clear)';
+  const col=info?'var(--muted)':s.percentile>=v.likely_percentile?'var(--likely)':s.percentile>=v.possible_percentile?'var(--possible)':'var(--clear)';
   return h('svg',{viewBox:`0 0 ${W} ${H}`,width:'100%',role:'img','aria-label':`${s.label}: your median ${fmt(s.median,s.unit)} ${s.unit}; reference runners' middle half ${fmt(R['25'],s.unit)} to ${fmt(R['75'],s.unit)}`},
     h('rect',{x:x(R['10']),y:24,width:x(R['90'])-x(R['10']),height:14,fill:'var(--band)',rx:2}),
     h('rect',{x:x(R['25']),y:24,width:x(R['75'])-x(R['25']),height:14,fill:'var(--band2)',rx:2}),
@@ -242,41 +250,76 @@ function stepChart(f){const steps=f.steps.filter(s=>s.reach_ic!=null);if(steps.l
       :h('circle',{cx,cy,r:5,fill:s.side==='left'?'var(--left)':'var(--muted)',stroke:'var(--card)','stroke-width':1.5});
     const tt=document.createElementNS('http://www.w3.org/2000/svg','title');tt.textContent=title;mark.append(tt);g.append(mark);}
   return g;}
-function render(f,job){const v=f.verdict,[kick,head,cv]=LEVEL[v.level],R=$('report');const out=[];
+const OLD_HEAD=/^(Overstriding is (likely|possible) in this clip[^.]*\.|No overstriding was detected in this clip\.|This clip could not be judged( for overstriding)?\.)\s*/;
+const TIERS={A:'A peer-reviewed study gives numbers this can be anchored to.',B:'An accepted clinical sign, or a change with consistent laboratory evidence, but no validated cut-off and no trial showing a benefit.',C:'A coaching heuristic or expert opinion; shown as information.'};
+function tierTitle(f,t){const d=(f.rule&&f.rule.tiers)||TIERS;return'Evidence tier '+t+': '+(d[t]||'');}
+function citeShort(f,keys){return keys.map(k=>{const m=(f.rule.citations[k]||'').match(/^([A-Z][A-Za-z'-]+)[^.]*?\.\s.*?(\d{4})/);return m?m[1]+' '+m[2]:k;}).join(', ');}
+function refText(f){const r=f.rule.reference;if(!r)return'';const list=Array.isArray(r)?r:[r];
+  return list.map(x=>(x.role?x.role.charAt(0).toUpperCase()+x.role.slice(1)+': ':'')+x.population+'. '+x.method).join(' ');}
+function signCard(f,v,s,e,info){const legs=Object.entries(s.by_leg||{}).map(([k,o])=>`${k} ${fmt(o.median,s.unit)}`).join(' · ');
+  const note=(f.rule.signs||{})[s.id]||{evidence_note:''};
+  return h('div',{class:'sign'},
+    h('div',{},h('div',{class:'name'},s.label,h('span',{class:'tier',title:tierTitle(f,s.evidence_tier)},'tier '+s.evidence_tier),info?h('span',{class:'info'},'information only'):null),
+      h('div',{class:'val'},fmt(s.median,s.unit),' ',h('small',{},s.unit)),
+      h('div',{class:'pct'},ord(s.percentile)+' at your speed'),
+      e&&e.reading?h('div',{class:'pct'},e.reading):null,legs&&h('div',{class:'pct'},legs)),
+    h('div',{},rangeBar(s,v,info)),
+    h('details',{},h('summary',{},'How this is measured and what supports it'),h('p',{},s.definition),h('p',{},note.evidence_note),
+      h('p',{},`Dot: the median of your ${s.n} landings. Bar through it: the middle half of your landings. Shaded band: reference runners at the same speed.`)));}
+function render(f,job){const v=f.verdict,[kick,head,cv]=LEVEL[v.level],R=$('report');const out=[];const a=f.advice||null;
+  const summary=f.feedback.summary.replace(OLD_HEAD,'');
+  const conf=a&&a.confidence&&a.confidence.level;
   out.push(h('div',{class:'verdict',style:{'--v':`var(${cv})`}},h('div',{class:'kicker'},'Overstriding · '+kick),h('h3',{},head),
-    v.level==='inconclusive'?h('ul',{class:'reasons'},f.quality.reasons.map(r=>h('li',{},r))):h('p',{},f.feedback.summary.replace(/^[^.]*\.\s*/,'')),
+    h('p',{},summary),
+    conf?h('div',{class:'conf'},'Confidence: ',h('b',{},conf)):null,
     h('div',{class:'src'},f.video+' · wording: '+(f.feedback.source==='template'?'fixed template':'local model '+f.feedback.source.replace('ollama:','')+', checked against the measurements'))));
+  if(v.level==='inconclusive'){
+    out.push(h('section',{},h('h2',{},'Why this clip could not be judged'),h('ul',{class:'reasons'},f.quality.reasons.map(r=>h('li',{},r)))));
+    const steps=a?a.recommendation.map(r=>r.text):f.feedback.cues.map(c=>c.text);
+    out.push(h('section',{},h('h2',{},'What to do next'),h('ol',{class:'cues'},steps.map(s=>h('li',{},h('div',{},s))))));
+    out.push(h('section',{class:'method'},h('p',{},'This is a description of one clip, not medical advice.')));
+    R.replaceChildren(...out);show('report');window.scrollTo({top:0,behavior:'smooth'});return;}
   if(f.key_frames&&f.key_frames.length)out.push(h('section',{},h('h2',{},'Your landings'),
     h('div',{class:'film'},f.key_frames.map(k=>h('figure',{},h('img',{src:`/jobs/${job}/${k.file}`,alt:`Frame at landing ${k.step+1}, foot ${k.reach_ic.toFixed(2)} leg lengths ahead of the hip`,loading:'lazy'}),
       h('figcaption',{},h('span',{},k.t.toFixed(2)+' s'+(k.side!=='unknown'?' · '+k.side:'')),h('span',{},k.reach_ic.toFixed(2)))))),
     h('p',{class:'legend'},h('b',{style:{background:'#fff',outline:'1px solid var(--line)'}}),'vertical line through the hip  ',h('b',{style:{background:'#ffaa28'}}),'distance to the ankle at landing  ',h('b',{style:{background:'#3cc8be'}}),'landing leg')));
-  if(v.signs.length){const sec=h('section',{},h('h2',{},'The two signs'));
-    for(const s of v.signs){const legs=Object.entries(s.by_leg).map(([k,o])=>`${k} ${fmt(o.median,s.unit)}`).join(' · ');
-      const note=f.rule.signs[s.id];
-      sec.append(h('div',{class:'sign'},
-        h('div',{},h('div',{class:'name'},s.label,h('span',{class:'tier',title:'Evidence tier: A strongest, D weakest'},'tier '+s.evidence_tier)),
-          h('div',{class:'val'},fmt(s.median,s.unit),' ',h('small',{},s.unit)),
-          h('div',{class:'pct'},ord(s.percentile)+' at your speed'),legs&&h('div',{class:'pct'},legs)),
-        h('div',{},rangeBar(s,v)),
-        h('details',{},h('summary',{},'How this is measured and what supports it'),h('p',{},s.definition),h('p',{},note.evidence_note),
-          h('p',{},`Dot: the median of your ${s.n} landings. Bar through it: the middle half of your landings. Shaded band: reference runners at the same speed.`))));}
-    out.push(sec);
-    const ch=stepChart(f);if(ch)out.push(h('section',{},h('h2',{},'Every landing'),ch,
-      h('p',{class:'legend'},'Foot ahead of hip, in leg lengths, at each landing. ',f.summary.sides_resolved?'● left   ■ right. ':'','Shaded: reference runners at the same speed.')));
-    const sm=f.summary,sp=f.speed,cr=sm.cadence_reference;
-    out.push(h('section',{},h('h2',{},'Clip facts'),h('div',{class:'tiles'},
-      h('div',{class:'tile'},h('div',{class:'k'},'Step rate'),h('div',{class:'n'},sm.cadence_spm.toFixed(0)),h('div',{class:'s'},`per minute · typical ${cr['10'].toFixed(0)} to ${cr['90'].toFixed(0)}`)),
-      h('div',{class:'tile'},h('div',{class:'k'},'Landings measured'),h('div',{class:'n'},sm.steps),h('div',{class:'s'},`rhythm steady to ${sm.rhythm_scatter_ms.toFixed(0)} ms`)),
-      h('div',{class:'tile'},h('div',{class:'k'},'Speed'),h('div',{class:'n'},sp.speed_ms?(sp.speed_ms*3.6).toFixed(1):sp.ll_per_s.toFixed(1)),h('div',{class:'s'},(sp.speed_ms?'km/h · ':'leg lengths/s · ')+sp.source)),
-      h('div',{class:'tile'},h('div',{class:'k'},'Video'),h('div',{class:'n'},f.frame.fps.toFixed(0)),h('div',{class:'s'},`frames/s · ${f.frame.width}×${f.frame.height}`)))));}
-  if(f.feedback.cues.length)out.push(h('section',{},h('h2',{},v.level==='inconclusive'?'What to do':'What to try'),h('ol',{class:'cues'},f.feedback.cues.map(c=>
-    h('li',{},h('div',{},c.text,h('span',{class:'tier'},'tier '+c.evidence_tier),c.citations.length?h('div',{class:'cite'},c.citations.map(k=>f.rule.citations[k]).join(' ')):null))))));
-  const notes=[...v.notes,...f.quality.warnings];
-  if(notes.length)out.push(h('section',{},h('h2',{},'Caveats for this clip'),h('ul',{class:'notes'},notes.map(n=>h('li',{},n)))));
+  const ev=id=>a?a.evidence.find(e=>e.id===id):null;
+  const sec=h('section',{},h('h2',{},'What was measured'),a?h('p',{class:'prose'},a.observation):null);
+  for(const s of v.signs)sec.append(signCard(f,v,s,ev(s.id),false));
+  for(const s of (v.supporting||[]))sec.append(signCard(f,v,s,ev(s.id),true));
+  out.push(sec);
+  const ch=stepChart(f);if(ch)out.push(h('section',{},h('h2',{},'Every landing'),ch,
+    h('p',{class:'legend'},'Foot ahead of hip, in leg lengths, at each landing. ',f.summary.sides_resolved?'● left   ■ right. ':'','Shaded: reference runners at the same speed.')));
+  const sm=f.summary,sp=f.speed,cr=sm.cadence_reference,cad=ev('cadence'),si=a&&a.speed;
+  const speedN=sp.speed_ms?(sp.speed_ms*3.6).toFixed(1):si&&si.range_kmh?si.range_kmh[0]+'–'+si.range_kmh[1]:sp.ll_per_s.toFixed(1);
+  const speedS=(sp.speed_ms||(si&&si.range_kmh)?'km/h · ':'leg lengths/s · ')+sp.source;
+  out.push(h('section',{},h('h2',{},'Clip facts'),h('div',{class:'tiles'},
+    h('div',{class:'tile'},h('div',{class:'k'},'Step rate (context, not a fault)'),h('div',{class:'n'},sm.cadence_spm.toFixed(0)),
+      h('div',{class:'s'},cad?(cad.placeable?`per minute · reference ${cad.reference['10']} to ${cad.reference['90']} at this speed`:'per minute · needs your speed to compare'):`per minute · typical ${cr['10'].toFixed(0)} to ${cr['90'].toFixed(0)}`)),
+    h('div',{class:'tile'},h('div',{class:'k'},'Landings measured'),h('div',{class:'n'},sm.steps),h('div',{class:'s'},`rhythm steady to ${sm.rhythm_scatter_ms.toFixed(0)} ms`)),
+    h('div',{class:'tile'},h('div',{class:'k'},'Speed'),h('div',{class:'n'},speedN),h('div',{class:'s'},speedS)),
+    h('div',{class:'tile'},h('div',{class:'k'},'Video'),h('div',{class:'n'},f.frame.fps.toFixed(0)),h('div',{class:'s'},`frames/s · ${f.frame.width}×${f.frame.height}`))),
+    cad?h('p',{class:'legend'},cad.text+' '+(cad.note||'')):null));
+  if(a)out.push(h('section',{},h('h2',{},'What it might mean'),h('p',{class:'prose'},a.interpretation)));
+  const recs=a?Object.fromEntries(a.recommendation.map(r=>[r.id,r])):{};
+  if(f.feedback.cues.length)out.push(h('section',{},h('h2',{},'What to try'),h('ol',{class:'cues'},f.feedback.cues.map(c=>
+    h('li',{},h('div',{},c.text,recs[c.id]&&recs[c.id].target_text?h('span',{class:'target'},recs[c.id].target_text):null,
+      h('span',{class:'tier',title:tierTitle(f,c.evidence_tier)},'tier '+c.evidence_tier),
+      c.citations.length?h('div',{class:'cite'},citeShort(f,c.citations)):null))))));
+  const notes=[...v.notes,...f.quality.warnings].filter(n=>!(a&&a.what_would_change.length&&n.startsWith('The result depends on running speed')));
+  if(a){const c=a.confidence;
+    out.push(h('section',{},h('h2',{},'How sure is this'),h('p',{class:'prose'},h('b',{},'Confidence: '+c.level+'. '),c.text),
+      h('ul',{class:'factors'},[...c.factors.filter(x=>x.lowers).map(x=>h('li',{},x.text)),...c.factors.filter(x=>!x.lowers).map(x=>h('li',{class:'ok'},x.text))]),
+      a.what_would_change.length?h('p',{class:'prose',style:{marginTop:'12px'}},h('b',{},'What entering more details would change. '),a.what_would_change.join(' ')):null,
+      notes.length?h('ul',{class:'notes'},notes.map(n=>h('li',{},n))):null,
+      h('ul',{class:'notes'},c.limits.map(n=>h('li',{},n)))));}
+  else if(notes.length)out.push(h('section',{},h('h2',{},'Caveats for this clip'),h('ul',{class:'notes'},notes.map(n=>h('li',{},n)))));
+  const tiers=(f.rule&&f.rule.tiers)||TIERS;
   out.push(h('section',{class:'method'},h('details',{},h('summary',{},'Method and sources'),
-    h('p',{},f.rule.thresholds_note),h('p',{},'Reference: '+f.rule.reference.population+'. '+f.rule.reference.method),
+    h('p',{},f.rule.thresholds_note),h('p',{},'Reference: '+refText(f)),
     h('ul',{},Object.values(f.rule.citations).map(c=>h('li',{},c))),
-    h('p',{},'This is a description of one clip, not medical advice. Evidence tiers: A randomised trials, B consistent laboratory studies, C expert consensus or single studies, D untested.'))));
+    h('p',{},'Evidence tiers: '+Object.entries(tiers).map(([k,d])=>k+': '+d).join(' ')),
+    h('p',{},'This is a description of one clip, not medical advice.'))));
   R.replaceChildren(...out);show('report');window.scrollTo({top:0,behavior:'smooth'});}
 </script>
 </body>

@@ -1,0 +1,38 @@
+{
+  "_about": "Golden values for the four cached Arellano 2015 clips (data/cache/s00N.npz, current MediaPipe extraction). Recorded 16 Nov 2026. Refresh with: .venv/bin/python tests/test_regression_data.py --update (see that file's docstring).",
+  "clips": {
+    "s003": {
+      "view": "side",
+      "gate_ok": true,
+      "facing": "left",
+      "sides_resolved": true,
+      "cadence_spm": {"value": 163.5102, "tol": 3.0},
+      "landings": 24,
+      "landings_min": 20,
+      "tracked_frames": {"value": 0.9866, "tol": 0.02},
+      "leg_px": {"value": 189.7, "tol": 10.0},
+      "reach_ic_median": {"value": 0.3364, "tol": 0.03},
+      "tibia_lr_median": {"value": -0.8212, "tol": 3.0},
+      "reach_ic_percentile_min": 85.0,
+      "levels": {
+        "estimated": ["possible"],
+        "entered_3.0ms": ["possible", "likely"]
+      }
+    },
+    "s004": {
+      "view": "front_back",
+      "gate_ok": false,
+      "tracked_frames": {"value": 0.9934, "tol": 0.02}
+    },
+    "s005": {
+      "view": "side",
+      "gate_ok": false,
+      "tracked_frames": {"value": 0.2847, "tol": 0.05}
+    },
+    "s006": {
+      "view": "front_back",
+      "gate_ok": false,
+      "tracked_frames": {"value": 0.9066, "tol": 0.02}
+    }
+  }
+}

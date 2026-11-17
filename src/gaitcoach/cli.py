@@ -4,33 +4,113 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
-from .feedback import LEVEL_TEXT
+from .feedback import LEVEL_TEXT, NOT_MEDICAL, pct_short
+
+_CITE_SHORT = re.compile(r"^([A-Z][A-Za-z'-]+)[^.]*?\.\s.*?(\d{4})")
+
+
+def _cite_short(citations: dict, keys: list[str]) -> str:
+    """'Heiderscheit 2011, Lieberman 2015' from citation keys."""
+    out = []
+    for k in keys:
+        m = _CITE_SHORT.match(citations.get(k, ""))
+        out.append(f"{m.group(1)} {m.group(2)}" if m else k)
+    return ", ".join(out)
+
+
+def _advice(f: dict) -> dict:
+    if f.get("advice"):
+        return f["advice"]
+    from .feedback import advice
+    from .verdict import load_rule
+    return advice(f, load_rule("overstride"))
+
+
+def _n(x: float, nd: int) -> str:
+    """Fixed-point number without a "-0" artefact for values that round to zero."""
+    s = f"{x:.{nd}f}"
+    return s.lstrip("-") if float(s) == 0 else s
 
 
 def report_md(f: dict) -> str:
-    v = f["verdict"]
-    lines = [f"# Running form report: {f['video']}", "", f"**{LEVEL_TEXT[v['level']]}**", "", f["feedback"]["summary"], ""]
-    if f["quality"]["reasons"]:
-        lines += ["## Why this clip could not be judged", ""] + [f"- {r}" for r in f["quality"]["reasons"]] + [""]
-    if v["signs"]:
-        lines += ["## Measurements", "", "| Sign | Your median (middle half of landings) | Typical at this speed (25th-75th) | Percentile | Evidence |",
-                  "|---|---|---|---|---|"]
-        for s in v["signs"]:
-            nd = 2 if s["unit"] == "leg lengths" else 0
-            lines.append(f"| {s['label']} | {s['median']:.{nd}f} ({s['q25']:.{nd}f} to {s['q75']:.{nd}f}) {s['unit']} | "
-                         f"{s['reference']['25']:.{nd}f} to {s['reference']['75']:.{nd}f} | {s['percentile']:.0f} | tier {s['evidence_tier']} |")
-        sm, sp = f["summary"], f["speed"]
-        lines += ["", f"Step rate {sm['cadence_spm']:.0f} per minute over {sm['steps']} landings. "
-                      f"Speed {sp['ll_per_s']:.1f} leg lengths per second ({sp['source']}).", ""]
-    for n in v["notes"] + f["quality"]["warnings"]:
-        lines.append(f"- Note: {n}")
+    """The report a runner reads: verdict, then observation, evidence, interpretation, recommendation and
+    confidence, then sources. Refused clips get the reasons and re-filming steps only."""
+    v, adv, cites = f["verdict"], _advice(f), f["rule"]["citations"]
+    level = v["level"]
+    lines = [f"# Running form report: {f['video']}", "", f"**{LEVEL_TEXT[level]}**", ""]
+    summary = f["feedback"]["summary"]
+    if summary.startswith(LEVEL_TEXT[level]):                     # older findings repeated the headline
+        summary = summary[len(LEVEL_TEXT[level]):].lstrip()
+    lines += [summary, ""]
+    if level == "inconclusive":
+        if f["quality"]["reasons"]:
+            lines += ["## Why this clip could not be judged", ""] + [f"- {r}" for r in f["quality"]["reasons"]] + [""]
+        steps = [r["text"] for r in adv.get("recommendation", [])]
+        for c in f["feedback"]["cues"]:                               # whatever wording source chose the cues
+            if c["text"] not in steps:
+                steps.append(c["text"])
+        lines += ["## What to do next", ""] + [f"{i}. {s}" for i, s in enumerate(steps, 1)] + [""]
+        lines += ["## Sources used by this check", ""] + [f"- {c}" for c in cites.values()]
+        lines += ["", f"_{NOT_MEDICAL}_", ""]
+        return "\n".join(lines)
+
+    # 1. observation
+    lines += ["## What was measured", "", adv["observation"], ""]
+    # 2. evidence
+    lines += ["| Sign | Your median (middle half of landings) | Reference runners at this speed (25th to 75th) "
+              "| Percentile | Reading | Evidence |", "|---|---|---|---|---|---|"]
+    for e in adv["evidence"]:
+        if e["role"] == "context":
+            continue
+        nd = 2 if e["unit"] == "leg lengths" else 0
+        label = e["label"] + (" (information only)" if e["role"] == "information" else "")
+        lines.append(f"| {label} | {_n(e['value'], nd)} ({_n(e['spread'][0], nd)} to {_n(e['spread'][1], nd)}) {e['unit']} "
+                     f"| {_n(e['reference']['25'], nd)} to {_n(e['reference']['75'], nd)} | {pct_short(e['percentile'])} "
+                     f"| {e['reading']} | tier {e['evidence_tier']} |")
+    cad = next((e for e in adv["evidence"] if e["role"] == "context"), None)
+    if cad:
+        lines += ["", f"**Step rate (context, not a fault):** {cad['text']} {cad.get('note', '')}".rstrip()]
+    sp = f["speed"]
+    lines += ["", f"Speed {sp['ll_per_s']:.1f} leg lengths per second ({sp['source']}); the comparison is made per "
+                  "leg length so that runners of different heights can be compared.", ""]
+    # 3. interpretation
+    lines += ["## What it might mean", "", adv["interpretation"], ""]
+    # 4. recommendation
+    recs = {r["id"]: r for r in adv["recommendation"]}
     if f["feedback"]["cues"]:
-        lines += ["", "## What to try", ""] + [f"- {c['text']} (evidence tier {c['evidence_tier']})" for c in f["feedback"]["cues"]]
-    lines += ["", "## Sources", ""] + [f"- {c}" for c in f["rule"]["citations"].values()]
-    lines += ["", f"_{f['rule']['thresholds_note']} This is not medical advice._", ""]
+        lines += ["## What to try", ""]
+        for i, c in enumerate(f["feedback"]["cues"], 1):
+            extra = recs.get(c["id"], {}).get("target_text")
+            src = f"; {_cite_short(cites, c['citations'])}" if c["citations"] else ""
+            lines.append(f"{i}. {c['text']}" + (f" {extra}" if extra else "") + f" (evidence tier {c['evidence_tier']}{src})")
+        lines.append("")
+    # 5. confidence
+    conf = adv["confidence"]
+    lines += ["## How sure is this", "", f"**Confidence: {conf['level']}.** {conf['text']}", ""]
+    lines += [f"- {x['text']}" for x in conf["factors"] if x["lowers"]]
+    lines += [f"- {x['text']}" for x in conf["factors"] if not x["lowers"]]
+    if adv.get("what_would_change"):
+        lines.append("- What entering more details would change: " + " ".join(adv["what_would_change"]))
+    for n in v["notes"] + f["quality"]["warnings"]:
+        if adv.get("what_would_change") and n.startswith("The result depends on running speed"):
+            continue                                              # said more concretely just above
+        lines.append(f"- Note: {n}")
+    lines += [f"- Limit: {x}" for x in conf["limits"]]
+    lines += ["", "## Sources and evidence", ""] + [f"- {c}" for c in cites.values()]
+    notes = f["rule"].get("signs", {})
+    if notes:
+        lines += [""]
+        for e in adv["evidence"]:
+            if e["id"] in notes:
+                lines.append(f"- **{e['label']}** (tier {e['evidence_tier']}): {notes[e['id']]['evidence_note']}")
+    tiers = f["rule"].get("tiers") or {}
+    if tiers:
+        lines += ["", "Evidence tiers: " + " ".join(f"{k}: {t}" for k, t in tiers.items())]
+    lines += ["", f"_{f['rule']['thresholds_note']} {NOT_MEDICAL}_", ""]
     return "\n".join(lines)
 
 

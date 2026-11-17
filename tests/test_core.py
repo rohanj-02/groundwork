@@ -1,53 +1,17 @@
+"""The original core tests: a synthetic side-view runner through the whole engine.
+
+The runner generator now lives in tests/synth.py.
+"""
 import numpy as np
 import pytest
 
 from gaitcoach import feedback as fb
 from gaitcoach import quality, reference
 from gaitcoach.pipeline import build_findings
-from gaitcoach.pose import LM, N_LANDMARKS, PoseSeq
+from gaitcoach.pose import LM
 from gaitcoach.side import PEAK_TO_CONTACT_S, analyze_side
 from gaitcoach.verdict import _level, load_rule
-
-
-def synthetic_side(fps=60.0, seconds=10.0, cadence=170.0, reach_peak=0.30, swap_every=0, noise=0.0, seed=0):
-    """Side-view runner facing image-right with a known step rate and peak reach.
-
-    Each ankle's forward offset from the hip follows a smooth cycle that peaks
-    at reach_peak leg lengths; legs are half a stride apart.
-    """
-    n = int(fps * seconds)
-    t = np.arange(n) / fps
-    stride = 120.0 / cadence
-    thigh = shank = 100.0
-    xy = np.full((n, N_LANDMARKS, 2), np.nan)
-    hip = np.array([400.0, 300.0])
-    rng = np.random.default_rng(seed)
-    for s, phase in (("l", 0.0), ("r", 0.5)):
-        ph = 2 * np.pi * (t / stride + phase)
-        ax = hip[0] + 200.0 * (reach_peak * np.cos(ph) - 0.05)
-        ay = hip[1] + 185.0 - 25.0 * np.clip(np.sin(ph), 0, None)       # lifts during swing
-        # knee from two-circle intersection, bending forward
-        dx, dy = ax - hip[0], ay - hip[1]
-        d = np.hypot(dx, dy)
-        a = d / 2
-        hgt = np.sqrt(np.clip(thigh ** 2 - a ** 2, 0, None))
-        kx = hip[0] + dx / 2 + hgt * dy / d
-        ky = hip[1] + dy / 2 - hgt * dx / d
-        for name, x, y in (("hip", np.full(n, hip[0] + (2 if s == "l" else -2)), np.full(n, hip[1])),
-                           ("knee", kx, ky), ("ankle", ax, ay), ("heel", ax - 8, ay + 12), ("toe", ax + 30, ay + 14)):
-            xy[:, LM[f"{s}_{name}"], 0] = x
-            xy[:, LM[f"{s}_{name}"], 1] = y
-    xy[:, LM["l_shoulder"]] = hip + [3, -120]
-    xy[:, LM["r_shoulder"]] = hip + [-3, -120]
-    if noise:
-        xy += rng.normal(0, noise, xy.shape)
-    if swap_every:
-        pairs = [(LM[f"l_{k}"], LM[f"r_{k}"]) for k in ("knee", "ankle", "heel", "toe")]
-        for i in range(0, n, swap_every):
-            for a_, b_ in pairs:
-                xy[i, [a_, b_]] = xy[i, [b_, a_]]
-    return PoseSeq(xy=xy, z=np.zeros((n, N_LANDMARKS)), vis=np.ones((n, N_LANDMARKS)), fps=fps,
-                   width=800, height=600, source="synthetic.mp4")
+from synth import synthetic_side
 
 
 @pytest.mark.parametrize("fps", [30.0, 60.0, 120.0])
