@@ -141,18 +141,20 @@ def cadence_context(cadence_spm: float, speed: dict) -> dict:
 def stride_length(cadence_spm: float, speed: dict | None) -> dict | None:
     """Stride length on a treadmill: belt speed times stride time (two steps). None without a step rate or speed.
 
-    In leg lengths it needs nothing else. In metres it uses the entered speed, or the video speed times the leg
-    length from the runner's height (assumed when not entered). range_m follows the speed's plausible range."""
+    In metres it uses the entered speed, which needs nothing else, or else the video speed times the leg length
+    from the runner's height (assumed when not entered). range_ll follows the speed's plausible range in leg
+    lengths; range_m does too when the speed came from the video, and is a single value when it was entered."""
     if speed is None or not (np.isfinite(cadence_spm) and cadence_spm > 0):
         return None
     stride_s = 120.0 / cadence_spm
     stride_ll = speed["ll_per_s"] * stride_s
+    range_ll = [speed["low"] * stride_s, speed["high"] * stride_s]
     if speed.get("speed_ms"):
         stride_m = speed["speed_ms"] * stride_s
-        scale = stride_m / stride_ll
+        range_m = [stride_m, stride_m]
     else:
-        scale = speed["leg_m"]
-        stride_m = stride_ll * scale
+        stride_m = stride_ll * speed["leg_m"]
+        range_m = [x * speed["leg_m"] for x in range_ll]
     return {"stride_m": stride_m, "step_m": stride_m / 2, "stride_ll": stride_ll, "step_ll": stride_ll / 2,
-            "range_m": [speed["low"] * stride_s * scale, speed["high"] * stride_s * scale],
+            "range_m": range_m, "range_ll": range_ll,
             "source": speed["source"], "height_assumed": not speed.get("height_cm")}

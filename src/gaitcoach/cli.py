@@ -82,7 +82,8 @@ def report_md(f: dict) -> str:
         how = "the treadmill speed you entered" if entered else "the speed estimated from the video"
         assumed = f", assuming a height of {DEFAULT_HEIGHT_CM:.0f} cm" if st["height_assumed"] and not entered else ""
         lo, hi = st["range_m"]
-        lines += ["", f"**Stride length (context):** {st['stride_m']:.2f} m ({lo:.2f} to {hi:.2f} m), or "
+        rng = f" ({lo:.2f} to {hi:.2f} m)" if f"{lo:.2f}" != f"{hi:.2f}" else ""
+        lines += ["", f"**Stride length (context):** {st['stride_m']:.2f} m{rng}, or "
                       f"{st['stride_ll']:.2f} leg lengths. A stride is two steps; it is {how} times the time per "
                       f"stride{assumed}."]
     lines += ["", f"Speed {sp['ll_per_s']:.1f} leg lengths per second ({sp['source']}); the comparison is made per "

@@ -20,9 +20,17 @@ def test_stride_from_entered_speed():
     assert r["step_m"] == pytest.approx(1.0)
     assert r["stride_ll"] == pytest.approx(2.0 / (LEG_TO_HEIGHT * 1.80))
     assert r["step_ll"] == pytest.approx(r["stride_ll"] / 2)
-    lo, hi = r["range_m"]
-    assert lo == pytest.approx(2.0 * 0.97) and hi == pytest.approx(2.0 * 1.03)
+    # metres come straight from the entered speed; only leg lengths depend on the height
+    assert r["range_m"] == pytest.approx([2.0, 2.0])
+    lo, hi = r["range_ll"]
+    assert lo == pytest.approx(r["stride_ll"] * 0.97) and hi == pytest.approx(r["stride_ll"] * 1.03)
     assert r["source"] == "entered" and r["height_assumed"] is False
+
+
+def test_entered_speed_without_height_keeps_metres_exact():
+    r = stride_length(180.0, resolve_speed(None, 3.0, None))
+    assert r["range_m"] == pytest.approx([2.0, 2.0])
+    assert r["range_ll"][0] < r["stride_ll"] < r["range_ll"][1]
 
 
 def test_stride_from_video_speed_uses_leg_length():
@@ -33,6 +41,7 @@ def test_stride_from_video_speed_uses_leg_length():
     assert r["stride_ll"] == pytest.approx(3.0 * 120 / 170)
     assert r["stride_m"] == pytest.approx(r["stride_ll"] * leg_m)
     assert r["range_m"] == pytest.approx([2.7 * 120 / 170 * leg_m, 3.3 * 120 / 170 * leg_m])
+    assert r["range_ll"] == pytest.approx([2.7 * 120 / 170, 3.3 * 120 / 170])
     assert r["source"] == "estimated from video" and r["height_assumed"] is True
 
 
@@ -71,8 +80,12 @@ def test_s003_stride_matches_speed_and_cadence():
 def test_report_lists_stride():
     f, _ = build_findings(make_runner(gait="treadmill", reach_ic=0.33)[0], speed_ms=3.0, height_cm=175.0)
     md = report_md(f)
-    assert "Stride length" in md
-    assert f"{f['summary']['stride']['stride_m']:.2f} m" in md
+    line = next(x for x in md.splitlines() if "Stride length" in x)
+    assert f"{f['summary']['stride']['stride_m']:.2f} m," in line and " to " not in line.split(" or ")[0]
+    est, _ = build_findings(make_runner(gait="treadmill", reach_ic=0.33)[0])     # speed from video: a range
+    line = next(x for x in report_md(est).splitlines() if "Stride length" in x)
+    lo, hi = est["summary"]["stride"]["range_m"]
+    assert f"({lo:.2f} to {hi:.2f} m)" in line and "assuming a height of 172 cm" in line
 
 
 def test_validator_accepts_quoted_stride_and_rejects_a_wrong_one(rule):

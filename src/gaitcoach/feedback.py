@@ -731,7 +731,7 @@ def grounded_values(findings: dict, rule: dict | None = None) -> dict[str, list[
         _walk_numbers([t.get("measured_spm"), t.get("low_spm"), t.get("high_spm")], sets["spm"])
     st = sm.get("stride") or {}
     _walk_numbers([st.get("stride_m"), st.get("step_m"), st.get("range_m")], sets["m"])
-    _walk_numbers([st.get("stride_ll"), st.get("step_ll")], sets["ll"])
+    _walk_numbers([st.get("stride_ll"), st.get("step_ll"), st.get("range_ll")], sets["ll"])
     sets["cm"] += [100.0 * x for x in sets["m"]]
     sp, si = findings.get("speed") or {}, adv.get("speed") or {}
     _walk_numbers([sp.get("speed_ms"), si.get("ms"), si.get("range_ms")], sets["speed_ms"])
