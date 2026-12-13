@@ -172,11 +172,13 @@ def _openai(content: str) -> Resp:
 
 
 def test_hosted_reply_goes_through_the_same_checker(wire, judged, rule):
-    bad = {"summary": "Your foot lands 40 cm ahead of your hips.", "cue_ids": ["barefoot_drills"]}
-    good = {k: v for k, v in fb.template(judged, rule).items() if k in ("summary", "cue_ids")}
+    bad = {"sentences": [{"text": "Your foot lands 40 cm ahead of your hips.", "facts": ["reach"]}],
+           "cue_ids": ["barefoot_drills"]}
+    t = fb.template(judged, rule)
+    good = {"sentences": fb.auto_trace(t["summary"], judged, rule), "cue_ids": t["cue_ids"]}
     w = wire(_openai(json.dumps(bad)), _openai(json.dumps(good)))
     out = fb.llm_feedback(judged, rule, LLMConfig("openai", "some-model", "https://llm.example/v1", KEY))
-    assert out["source"] == "openai:some-model" and out["summary"] == good["summary"]
+    assert out["source"] == "openai:some-model" and out["summary"] == t["summary"]
     assert len(out["rejected"]) == 1 and any("barefoot_drills" in r for r in out["rejected"][0])
     assert "rejected for" in w.calls[1]["json"]["messages"][-1]["content"]
 

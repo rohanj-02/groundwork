@@ -534,7 +534,8 @@ def template(findings: dict, rule: dict) -> dict:
     adv = findings.get("advice") or advice(findings, rule)
     cue_ids = available_cue_ids({**findings, "advice": adv}, rule)
     if level == "inconclusive":
-        return {"summary": adv["observation"], "cue_ids": cue_ids, "source": "template"}
+        return {"summary": adv["observation"], "cue_ids": cue_ids, "source": "template",
+                "trace": auto_trace(adv["observation"], {**findings, "advice": adv}, rule)}
     possible, likely = v["possible_percentile"], v["likely_percentile"]
     st = {s["id"]: sign_status(s, possible, likely) for s in v["signs"]}
     phrases = [_sign_phrase(s, st[s["id"]]) for s in v["signs"]]
@@ -554,7 +555,8 @@ def template(findings: dict, rule: dict) -> dict:
         first = "Neither sign stands out: " + joined + "."
         rest = ["This check covers overstriding only."]
     summary = " ".join([first] + rest + [adv["confidence"]["text"]])
-    return {"summary": summary, "cue_ids": cue_ids, "source": "template"}
+    return {"summary": summary, "cue_ids": cue_ids, "source": "template",
+            "trace": auto_trace(summary, {**findings, "advice": adv}, rule)}
 
 
 # ---------------------------------------------------------------- validator
@@ -928,6 +930,196 @@ def validate(reply: dict, findings: dict, rule: dict) -> list[str]:
     return list(dict.fromkeys(errs))
 
 
+# ---------------------------------------------------------------- traced replies
+#
+# A model's reply is a list of sentences, each naming the facts it states. A fact is one computed result (a
+# measurement with its reference values, the verdict, the confidence) or one of the engine's own sentences
+# (a refusal reason, a note). Each sentence may only use numbers that belong to the facts it cites, must name
+# the topic of at least one of them, and may not name a measured topic it does not cite. A topic this clip has
+# no measurement for (a refused clip) may be named only by restating a cited engine sentence that names it.
+
+STANDARD_PCT = [10.0, 25.0, 50.0, 75.0, 90.0]
+EVIDENCE_FACT = {"reach_ic": "reach", "tibia_lr": "shin", "knee_flex_ic": "knee", "cadence": "step_rate"}
+TOPIC = {
+    "verdict": re.compile(r"overstrid|\bpossible\b|\blikely\b|\bsigns?\b|not detected|inconclusive|"
+                          r"(?:could not|cannot|can't|couldn't) be judged", re.I),
+    "reach": SIGN_WORDS["reach_ic"],
+    "shin": SIGN_WORDS["tibia_lr"],
+    "knee": re.compile(r"\bknees?\b", re.I),
+    "step_rate": re.compile(r"\b(?:step rate|cadence|steps? (?:per|a|each) minute|spm\b)", re.I),
+    "stride": re.compile(r"\b(?:stride|step length)", re.I),
+    "speed": re.compile(r"\b(?:speed|pace|treadmill|m/s|km/h)", re.I),
+    "confidence": re.compile(r"\b(?:confiden\w*|certain\w*|sure)\b", re.I),
+}
+TOPIC_NAME = {"verdict": "the verdict", "reach": "foot ahead of hip", "shin": "shin angle", "knee": "knee bend",
+              "step_rate": "step rate", "stride": "stride length", "confidence": "confidence"}
+STRICT_TOPICS = tuple(TOPIC_NAME)            # naming one of these needs its fact cited; speed is checked by number
+_STOP = set("about above after again against along also among another around based because before being below "
+            "between could during every further their there these those through under until where which while "
+            "would should other others still since shows shown clip clips your yours this that with from have "
+            "were been they them than then into only over more most some such very what when will also each just "
+            "like much many well both here does done made make less same".split())
+
+
+def _content(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z]{4,}", text.lower()) if w not in _STOP}
+
+
+def _fact(about: str, **values) -> dict:
+    vals: dict[str, list[float]] = {}
+    for unit, xs in values.items():
+        out: list[float] = []
+        _walk_numbers(xs, out)
+        vals[unit] = out
+    for n, u in _numbers_with_units(about):
+        vals.setdefault(u if u in STRICT_UNITS else "any", []).append(float(n))
+    if "percentile" in vals:
+        vals["percentile"] = vals["percentile"] + [100.0 - p for p in vals["percentile"]]
+        vals["percent"] = vals.get("percent", []) + vals["percentile"]
+    if "m" in vals:
+        vals["cm"] = vals.get("cm", []) + [100.0 * x for x in vals["m"]]
+    vals["any"] = [x for xs in vals.values() for x in xs]
+    return {"about": " ".join(about.split()), "values": vals}
+
+
+def fact_table(findings: dict, rule: dict) -> dict[str, dict]:
+    """Fact id -> {"about": the engine's sentence for it, "values": {unit kind: numbers}}. Only facts this clip has."""
+    v = findings["verdict"]
+    adv = findings.get("advice") or advice(findings, rule)
+    q = findings.get("quality") or {}
+    level = v["level"]
+    facts = {"verdict": _fact(f"Verdict: {level}. {adv['headline']}", percentile=[v.get("possible_percentile"),
+                                                                                   v.get("likely_percentile")],
+                              any=[1, 2])}
+    signs = {s["id"]: s for s in v.get("signs", []) + v.get("supporting", [])}
+    for e in adv.get("evidence", []):
+        fid = EVIDENCE_FACT.get(e["id"], e["id"])
+        if e["role"] == "context":                                   # step rate
+            sm = findings.get("summary") or {}
+            recs = [r.get("target") or {} for r in adv.get("recommendation", [])]
+            facts[fid] = _fact(e["text"], spm=[e.get("value"), e.get("reference"), sm.get("cadence_spm"),
+                                               sm.get("cadence_reference"),
+                                               (sm.get("cadence_context") or {}).get("reference"),
+                                               [[t.get("measured_spm"), t.get("low_spm"), t.get("high_spm")] for t in recs]],
+                               percentile=[e.get("percentile"), e.get("percentile_range"),
+                                           [t.get("pct") for t in recs], STANDARD_PCT])
+            continue
+        sg = signs.get(e["id"], {})
+        unit = {"leg lengths": "ll", "degrees": "degrees"}.get(e.get("unit"), "any")
+        facts[fid] = _fact(e["text"], **{unit: [e.get("value"), e.get("spread"), e.get("reference"), sg.get("median"),
+                                                sg.get("q25"), sg.get("q75"), sg.get("reference"),
+                                                [d.get("median") for d in (sg.get("by_leg") or {}).values()]],
+                                         "percentile": [e.get("percentile"), e.get("percentile_range"),
+                                                        sg.get("percentile"), sg.get("percentile_range"),
+                                                        sg.get("percentile_at_speed_ends"),
+                                                        sg.get("percentile_q25_q75"), STANDARD_PCT],
+                                         "cm": [e.get("approx_cm")], "landings": [e.get("n")]})
+    sp, si = findings.get("speed"), adv.get("speed") or {}
+    if sp:
+        facts["speed"] = _fact(f"Speed {_speed_text(si)}" if si else f"Speed {sp['ll_per_s']:.1f} leg lengths per second",
+                               speed_ms=[sp.get("speed_ms"), si.get("ms"), si.get("range_ms")],
+                               kmh=[si.get("kmh"), si.get("range_kmh")],
+                               ll_per_s=[sp.get("ll_per_s"), sp.get("low"), sp.get("high"), si.get("ll_per_s")],
+                               cm=[sp.get("height_cm"), si.get("height_cm_used")])
+    st = (findings.get("summary") or {}).get("stride")
+    if st:
+        facts["stride"] = _fact(f"Stride length {st['stride_m']:.2f} m, or {st['stride_ll']:.2f} leg lengths; one "
+                                "stride is two steps. Context only, not used in the verdict.",
+                                m=[st["stride_m"], st["step_m"], st["range_m"]],
+                                ll=[st["stride_ll"], st["step_ll"], st.get("range_ll")])
+    conf = adv.get("confidence") or {}
+    if conf:
+        facts["confidence"] = _fact(" ".join([f"Confidence: {conf.get('level')}.", conf.get("text", "")]
+                                             + [x["text"] for x in conf.get("factors", [])]))
+    texts = [("observation", [adv.get("observation")]), ("interpretation", [adv.get("interpretation")]),
+             ("refused", q.get("reasons") or []), ("note", (v.get("notes") or []) + (q.get("warnings") or [])),
+             ("change", adv.get("what_would_change") or [])]
+    for name, items in texts:
+        items = [t for t in items if isinstance(t, str) and t.strip()]
+        for i, t in enumerate(items, 1):
+            facts[name if name in ("observation", "interpretation") else f"{name}.{i}"] = _fact(t)
+    return facts
+
+
+def _states(text: str, fid: str, fact: dict) -> bool:
+    """Does the sentence say something about this fact: its topic word, or (engine sentences) a word it shares."""
+    if fid in TOPIC:
+        return bool(TOPIC[fid].search(text))
+    return bool(_content(text) & _content(fact["about"]))
+
+
+def _trace_sentence(n: int, text: str, ids: list[str], facts: dict) -> list[str]:
+    if not ids:
+        return [f"sentence {n} cites no facts"]
+    errs = []
+    unknown = [i for i in ids if i not in facts]
+    if unknown:
+        errs.append(f"sentence {n} cites unknown fact: {', '.join(unknown)}")
+    ids = [i for i in ids if i in facts]
+    for num, unit in _numbers_with_units(text):
+        key = unit if unit in STRICT_UNITS else "any"
+        pool = [x for i in ids for x in facts[i]["values"].get(key, [])]
+        if not _is_grounded(num, pool):
+            errs.append(f"sentence {n}: number not in the facts it cites: {num}" + (f" ({unit})" if unit else ""))
+    for fid in STRICT_TOPICS:
+        if not TOPIC[fid].search(text) or fid in ids:
+            continue
+        if fid in facts:
+            errs.append(f"sentence {n} mentions {TOPIC_NAME[fid]} but does not cite {fid}")
+        elif not any(TOPIC[fid].search(facts[i]["about"]) for i in ids):
+            # no measurement of it (a refused clip): only an engine sentence that names it may be restated
+            errs.append(f"sentence {n} mentions {TOPIC_NAME[fid]}, which this clip has no fact for")
+    if ids and not any(_states(text, i, facts[i]) for i in ids):
+        errs.append(f"sentence {n} does not state any fact it cites ({', '.join(ids)})")
+    return errs
+
+
+def trace(reply, findings: dict, rule: dict) -> list[str]:
+    """Reasons to reject a traced reply ({"sentences": [{"text", "facts"}], "cue_ids"}); empty means it may be shown.
+
+    Every check of validate() runs on the joined text as well."""
+    if not isinstance(reply, dict):
+        return ["reply is not a JSON object"]
+    sents = reply.get("sentences")
+    if not isinstance(sents, list) or not sents:
+        return ["reply has no sentences list"]
+    facts = fact_table({**findings, "advice": findings.get("advice") or advice(findings, rule)}, rule)
+    errs, texts = [], []
+    for n, s in enumerate(sents, 1):
+        if not isinstance(s, dict) or not isinstance(s.get("text"), str) or not s["text"].strip():
+            errs.append(f"sentence {n} is empty")
+            continue
+        if not isinstance(s.get("facts"), list):
+            errs.append(f"sentence {n}: facts is not a list")
+            continue
+        texts.append(s["text"].strip())
+        errs += _trace_sentence(n, texts[-1], [str(i) for i in s["facts"]], facts)
+    if texts:
+        errs += validate({"summary": " ".join(texts), "cue_ids": reply.get("cue_ids")}, findings, rule)
+    return list(dict.fromkeys(errs))
+
+
+def auto_trace(text: str, findings: dict, rule: dict) -> list[dict]:
+    """The engine's own text as traced sentences: each cites every fact it names or takes a number from.
+
+    For text the engine wrote (the template), so it can be shown with its sources; a model must cite its own."""
+    facts = fact_table({**findings, "advice": findings.get("advice") or advice(findings, rule)}, rule)
+    out = []
+    for sent in _sentences(text):
+        ids = [fid for fid, fc in facts.items() if fid in TOPIC and TOPIC[fid].search(sent)]
+        for num, unit in _numbers_with_units(sent):
+            key = unit if unit in STRICT_UNITS else "any"
+            if not _is_grounded(num, [x for i in ids for x in facts[i]["values"].get(key, [])]):
+                owner = next((fid for fid, fc in facts.items() if _is_grounded(num, fc["values"].get(key, []))), None)
+                if owner:
+                    ids.append(owner)
+        if not ids or not any(_states(sent, i, facts[i]) for i in ids):
+            best = max(facts, key=lambda fid: len(_content(sent) & _content(facts[fid]["about"])))
+            ids.append(best)
+        out.append({"text": sent, "facts": list(dict.fromkeys(ids))})
+    return out
+
+
 # ---------------------------------------------------------------- language model
 
 
@@ -935,46 +1127,40 @@ def _prompt(findings: dict, rule: dict) -> str:
     v = findings["verdict"]
     adv = findings.get("advice") or advice(findings, rule)
     avail = set(available_cue_ids({**findings, "advice": adv}, rule))
-    cues = []
+    cues = {}
     for r in adv["recommendation"]:
         if r["id"] in avail:
-            cues.append({"id": r["id"], "text": r["text"] + (" " + r["target_text"] if r.get("target_text") else "")})
-    facts = {
-        "verdict": v["level"],
-        "headline_shown_above_your_text": adv["headline"],
-        "observation": adv["observation"],
-        "evidence": [{"label": e["label"], "role": e["role"], "value": e["value"], "unit": e["unit"],
-                      "percentile_among_reference_runners": e.get("percentile"),
-                      "reading": e.get("reading") or e.get("text")} for e in adv["evidence"]],
-        "interpretation": adv["interpretation"],
-        "confidence": {"level": adv["confidence"]["level"], "text": adv["confidence"]["text"]},
-        "what_would_change": adv["what_would_change"],
-        "notes": v.get("notes", []) + findings["quality"]["warnings"],
-        "why_the_clip_was_refused": findings["quality"]["reasons"] if v["level"] == "inconclusive" else [],
-        "available_cues": cues,
-    }
+            cues[r["id"]] = r["text"] + (" " + r["target_text"] if r.get("target_text") else "")
+    facts = fact_table({**findings, "advice": adv}, rule)
+    table = "\n".join(f'"{fid}": {json.dumps(fc["about"])}' for fid, fc in facts.items())
     return (
         "You are writing a short note to a recreational runner about one video of their running.\n"
-        "Use ONLY the facts in the JSON below. Rules:\n"
-        "- Write 2-4 plain sentences addressed to 'you' in \"summary\". The headline is shown above your text, so do "
-        "not repeat it word for word.\n"
+        f"The verdict is {v['level']!r}. The headline shown above your text is: {adv['headline']!r}\n"
+        "Use ONLY the facts listed at the end, by id. Rules:\n"
+        "- Write 2-4 plain sentences addressed to 'you'. Do not repeat the headline word for word.\n"
+        "- For each sentence, list in \"facts\" the ids of the facts it states. Every number in a sentence must "
+        "be copied, as written, from a fact it lists. A sentence that mentions the verdict or overstriding, foot "
+        "position, shin angle, knee bend, step rate, stride length or confidence must list that fact.\n"
         "- Keep the verdict's strength: 'likely' means probably, never certainly; 'possible' means may be, not "
         "certain; 'not_detected' means no clear sign, and this check covers overstriding only; 'inconclusive' means "
         "nothing was judged, so only say why the clip could not be used.\n"
         "- Say which sign stands out and which does not, and state the confidence level as given (if it is low, "
         "say so).\n"
-        "- Copy numbers exactly as digits from the facts. Do not add any other number, percentage or target.\n"
-        "- Do not give advice in the summary; advice is shown from the cue ids you choose.\n"
+        "- Do not add any number, percentage or target that is not in the facts.\n"
+        "- Do not give advice; advice is shown from the cue ids you choose.\n"
         "- No medical, injury, pain, risk or health claims, and no claims about what a change would do for the body.\n"
         "- Step rate is context only; never call it too low, too high or wrong.\n"
-        "- Choose one or more cue ids from available_cues; do not invent new ones.\n"
-        'Reply with JSON only: {"summary": "...", "cue_ids": ["..."]}\n\n' + json.dumps(facts, indent=1)
+        "- Choose one or more cue ids from the cues below; do not invent new ones.\n"
+        'Reply with JSON only: {"sentences": [{"text": "...", "facts": ["fact id", ...]}, ...], '
+        '"cue_ids": ["..."]}\n\n'
+        f"Cues:\n{json.dumps(cues, indent=1)}\n\nFacts:\n{table}\n"
     )
 
 
 def llm_feedback(findings: dict, rule: dict, cfg, timeout: float = 120.0) -> dict:
     """Ask a language model (llm.LLMConfig: local Ollama or a hosted API) for the wording; fall back to the
-    template if it cannot be trusted. The model's reply is shown only if validate() finds nothing wrong."""
+    template if it cannot be trusted. The reply is shown only if trace() finds nothing wrong: every sentence
+    cites its facts, takes its numbers from them, and passes validate()."""
     from . import llm
 
     if "advice" not in findings:
@@ -989,10 +1175,11 @@ def llm_feedback(findings: dict, rule: dict, cfg, timeout: float = 120.0) -> dic
         except Exception as e:  # server down, bad JSON, timeout, refused key (llm.chat strips the key)
             rejected.append([f"{type(e).__name__}: {e}"[:200]])
             break
-        errs = validate(reply, findings, rule)
+        errs = trace(reply, findings, rule)
         if not errs:
-            return {"summary": reply["summary"].strip(), "cue_ids": reply["cue_ids"], "source": cfg.label,
-                    "rejected": rejected}
+            sents = [{"text": x["text"].strip(), "facts": [str(i) for i in x["facts"]]} for x in reply["sentences"]]
+            return {"summary": " ".join(x["text"] for x in sents), "cue_ids": reply["cue_ids"], "trace": sents,
+                    "source": cfg.label, "rejected": rejected}
         rejected.append(errs)
         messages += [{"role": "assistant", "content": content},
                      {"role": "user", "content": "That reply was rejected for: " + "; ".join(errs) +
@@ -1012,5 +1199,6 @@ def feedback_block(out: dict, rule: dict) -> dict:
     """findings["feedback"] from a template or model reply (cue entries keep their original four keys)."""
     cues = {c["id"]: c for c in rule["cues"]}
     return {"summary": out["summary"], "source": out["source"], "rejected": out.get("rejected", []),
+            "trace": out.get("trace", []),
             "cues": [{"id": i, "text": cues[i]["text"], "evidence_tier": cues[i]["evidence_tier"],
                       "citations": cues[i]["citations"]} for i in out["cue_ids"]]}
