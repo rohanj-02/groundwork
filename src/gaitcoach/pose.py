@@ -152,7 +152,7 @@ class InputError(ValueError):
     """A problem with the clip or the setup that one plain sentence explains (shown as is to the user)."""
 
 
-def extract(video: Path, model: Path, capture_fps: float | None = None) -> PoseSeq:
+def extract(video: Path, model: Path, capture_fps: float | None = None, timings: dict | None = None) -> PoseSeq:
     """Run MediaPipe PoseLandmarker over a video in two passes.
 
     Pass 1 samples a few frames per second across the whole image to decide
@@ -163,6 +163,9 @@ def extract(video: Path, model: Path, capture_fps: float | None = None) -> PoseS
     capture_fps overrides the container frame rate. Phone slow-motion files are
     often stored at 30 fps while having been filmed at 120 or 240; without the
     override every timing metric would be wrong by that factor.
+
+    timings, if given, is filled with where the time went: setup_s (creating the landmarkers), decode_s (reading
+    and converting frames), pass1_s and pass2_s (pose inference), total_s, frames and pass1_frames.
     """
     import cv2
     import mediapipe as mp
@@ -196,18 +199,26 @@ def extract(video: Path, model: Path, capture_fps: float | None = None) -> PoseS
         return mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
 
     t0 = time.perf_counter()
+    clock = {"setup_s": 0.0, "decode_s": 0.0, "pass1_s": 0.0, "pass2_s": 0.0}
+
+    def timed(key, fn, *a):
+        s = time.perf_counter()
+        out = fn(*a)
+        clock[key] += time.perf_counter() - s
+        return out
 
     # Pass 1: who is the runner?
     every = max(1, int(round(container_fps / 6.0)))
     samples = []
-    with vision.PoseLandmarker.create_from_options(options(vision.RunningMode.IMAGE, 4)) as lm:
+    with timed("setup_s", vision.PoseLandmarker.create_from_options, options(vision.RunningMode.IMAGE, 4)) as lm:
         i = 0
         while True:
-            ok, frame = cap.read()
+            ok, frame = timed("decode_s", cap.read)
             if not ok:
                 break
             if i % every == 0:
-                samples.append(_people(lm.detect(as_image(frame)), width, height))
+                img = timed("decode_s", as_image, frame)
+                samples.append(_people(timed("pass1_s", lm.detect, img), width, height))
             i += 1
     n_total = i
     if n_total == 0:
@@ -223,14 +234,14 @@ def extract(video: Path, model: Path, capture_fps: float | None = None) -> PoseS
     vis_all = np.zeros((n_total, N_LANDMARKS))
     prev_hip = home_hip
     cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-    with vision.PoseLandmarker.create_from_options(options(vision.RunningMode.VIDEO, 2)) as lm:
+    with timed("setup_s", vision.PoseLandmarker.create_from_options, options(vision.RunningMode.VIDEO, 2)) as lm:
         for i in range(n_total):
-            ok, frame = cap.read()
+            ok, frame = timed("decode_s", cap.read)
             if not ok:
                 break
-            crop = np.ascontiguousarray(frame[by0:by1, bx0:bx1])
+            img = timed("decode_s", as_image, np.ascontiguousarray(frame[by0:by1, bx0:bx1]))
             # Timestamps only need to be increasing; the container rate is fine here.
-            result = lm.detect_for_video(as_image(crop), int(round(i * 1000.0 / container_fps)))
+            result = timed("pass2_s", lm.detect_for_video, img, int(round(i * 1000.0 / container_fps)))
             best, best_score = None, -np.inf
             for xy, z, vis in _people(result, bx1 - bx0, by1 - by0, bx0, by0):
                 hip = _hip(xy)
@@ -248,6 +259,8 @@ def extract(video: Path, model: Path, capture_fps: float | None = None) -> PoseS
             prev_hip = _hip(best[0])
     cap.release()
     elapsed = time.perf_counter() - t0
+    if timings is not None:
+        timings.update(clock, total_s=elapsed, frames=n_total, pass1_frames=len(samples))
     return PoseSeq(
         xy=xy_all, z=z_all, vis=vis_all,
         fps=float(capture_fps or container_fps), width=width, height=height,
