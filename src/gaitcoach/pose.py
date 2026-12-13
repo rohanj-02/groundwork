@@ -5,7 +5,10 @@ so another pose model can be swapped in by producing the same structure.
 """
 from __future__ import annotations
 
+import os
+import threading
 import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -152,7 +155,13 @@ class InputError(ValueError):
     """A problem with the clip or the setup that one plain sentence explains (shown as is to the user)."""
 
 
-def extract(video: Path, model: Path, capture_fps: float | None = None, timings: dict | None = None) -> PoseSeq:
+def default_workers() -> int:
+    """Pose inference threads: half the cores, at most four (more stops paying off for one clip)."""
+    return max(1, min(4, (os.cpu_count() or 2) // 2))
+
+
+def extract(video: Path, model: Path, capture_fps: float | None = None, timings: dict | None = None,
+            workers: int | None = None) -> PoseSeq:
     """Run MediaPipe PoseLandmarker over a video in two passes.
 
     Pass 1 samples a few frames per second across the whole image to decide
@@ -164,8 +173,9 @@ def extract(video: Path, model: Path, capture_fps: float | None = None, timings:
     often stored at 30 fps while having been filmed at 120 or 240; without the
     override every timing metric would be wrong by that factor.
 
-    timings, if given, is filled with where the time went: setup_s (creating the landmarkers), decode_s (reading
-    and converting frames), pass1_s and pass2_s (pose inference), total_s, frames and pass1_frames.
+    workers is how many pose models run at once (default_workers() if not given; 1 is the original
+    single-threaded pass). timings, if given, is filled with where the time went: pass1_s and pass2_s
+    (wall time of each pass, decoding included), total_s, frames, pass1_frames, workers and chunks.
     """
     import cv2
     import mediapipe as mp
@@ -198,29 +208,40 @@ def extract(video: Path, model: Path, capture_fps: float | None = None, timings:
     def as_image(frame):
         return mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
 
+    workers = max(1, int(workers or default_workers()))
     t0 = time.perf_counter()
-    clock = {"setup_s": 0.0, "decode_s": 0.0, "pass1_s": 0.0, "pass2_s": 0.0}
 
-    def timed(key, fn, *a):
-        s = time.perf_counter()
-        out = fn(*a)
-        clock[key] += time.perf_counter() - s
-        return out
-
-    # Pass 1: who is the runner?
+    # Pass 1: who is the runner? Sampled frames are independent, so workers share them. MediaPipe
+    # releases the GIL while it infers, and IMAGE mode keeps no state, so the result does not
+    # depend on how many workers there are.
     every = max(1, int(round(container_fps / 6.0)))
-    samples = []
-    with timed("setup_s", vision.PoseLandmarker.create_from_options, options(vision.RunningMode.IMAGE, 4)) as lm:
+    local = threading.local()
+    made: list = []
+
+    def detect(img):
+        if not hasattr(local, "lm"):
+            local.lm = vision.PoseLandmarker.create_from_options(options(vision.RunningMode.IMAGE, 4))
+            made.append(local.lm)
+        return _people(local.lm.detect(img), width, height)
+
+    pending: list = []
+    with ThreadPoolExecutor(workers) as pool:
         i = 0
         while True:
-            ok, frame = timed("decode_s", cap.read)
+            ok, frame = cap.read()
             if not ok:
                 break
             if i % every == 0:
-                img = timed("decode_s", as_image, frame)
-                samples.append(_people(timed("pass1_s", lm.detect, img), width, height))
+                pending.append(pool.submit(detect, as_image(frame)))
+                while sum(not f.done() for f in pending) > 2 * workers:   # keep few decoded frames waiting
+                    wait(pending, return_when=FIRST_COMPLETED)
             i += 1
+        samples = [f.result() for f in pending]
+    for lm in made:
+        lm.close()
+    cap.release()
     n_total = i
+    t1 = time.perf_counter()
     if n_total == 0:
         raise InputError("the video has no frames")
     located = locate_runner(samples, width, height)
@@ -228,39 +249,57 @@ def extract(video: Path, model: Path, capture_fps: float | None = None, timings:
         raise InputError("no runner was found: nobody with moving legs was detected")
     (bx0, by0, bx1, by1), home_hip, home_span = located
 
-    # Pass 2: track the runner inside their region.
+    # Pass 2: track the runner inside their region. Tracking carries state from frame to frame, so
+    # the clip is cut into consecutive chunks, one per worker, each with its own decoder and
+    # tracker. A chunk starts tracking one second early and keeps only its own frames, so the
+    # tracker has settled where its results begin, as it has in a single pass.
     xy_all = np.full((n_total, N_LANDMARKS, 2), np.nan)
     z_all = np.full((n_total, N_LANDMARKS), np.nan)
     vis_all = np.zeros((n_total, N_LANDMARKS))
-    prev_hip = home_hip
-    cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-    with timed("setup_s", vision.PoseLandmarker.create_from_options, options(vision.RunningMode.VIDEO, 2)) as lm:
-        for i in range(n_total):
-            ok, frame = timed("decode_s", cap.read)
-            if not ok:
-                break
-            img = timed("decode_s", as_image, np.ascontiguousarray(frame[by0:by1, bx0:bx1]))
-            # Timestamps only need to be increasing; the container rate is fine here.
-            result = timed("pass2_s", lm.detect_for_video, img, int(round(i * 1000.0 / container_fps)))
-            best, best_score = None, -np.inf
-            for xy, z, vis in _people(result, bx1 - bx0, by1 - by0, bx0, by0):
-                hip = _hip(xy)
-                # A treadmill runner stays in place. Anyone whose hips are far
-                # from the runner's home position is somebody else; an empty
-                # frame is better than a bystander's skeleton.
-                if np.linalg.norm(hip - home_hip) > 0.5 * home_span:
+    warmup = int(round(container_fps))
+    n_chunks = max(1, min(workers, n_total // (2 * warmup) if warmup else 1))
+    bounds = np.linspace(0, n_total, n_chunks + 1).round().astype(int)
+
+    def track(a: int, b: int):
+        cap2 = cv2.VideoCapture(str(video))
+        first = max(0, a - warmup)
+        for _ in range(first):                       # decode up to the warm-up; seeking is not frame-exact
+            cap2.grab()
+        prev_hip = home_hip
+        with vision.PoseLandmarker.create_from_options(options(vision.RunningMode.VIDEO, 2)) as lm:
+            for i in range(first, b):
+                ok, frame = cap2.read()
+                if not ok:
+                    break
+                crop = np.ascontiguousarray(frame[by0:by1, bx0:bx1])
+                # Timestamps only need to be increasing; the container rate is fine here.
+                result = lm.detect_for_video(as_image(crop), int(round(i * 1000.0 / container_fps)))
+                best, best_score = None, -np.inf
+                for xy, z, vis in _people(result, bx1 - bx0, by1 - by0, bx0, by0):
+                    hip = _hip(xy)
+                    # A treadmill runner stays in place. Anyone whose hips are far
+                    # from the runner's home position is somebody else; an empty
+                    # frame is better than a bystander's skeleton.
+                    if np.linalg.norm(hip - home_hip) > 0.5 * home_span:
+                        continue
+                    score = float(vis[_LOWER].mean()) - 2.0 * float(np.linalg.norm(hip - prev_hip)) / home_span
+                    if score > best_score:
+                        best, best_score = (xy, z, vis), score
+                if best is None:
                     continue
-                score = float(vis[_LOWER].mean()) - 2.0 * float(np.linalg.norm(hip - prev_hip)) / home_span
-                if score > best_score:
-                    best, best_score = (xy, z, vis), score
-            if best is None:
-                continue
-            xy_all[i], z_all[i], vis_all[i] = best
-            prev_hip = _hip(best[0])
-    cap.release()
-    elapsed = time.perf_counter() - t0
+                if i >= a:
+                    xy_all[i], z_all[i], vis_all[i] = best
+                prev_hip = _hip(best[0])
+        cap2.release()
+
+    with ThreadPoolExecutor(n_chunks) as pool:
+        for f in [pool.submit(track, int(a), int(b)) for a, b in zip(bounds[:-1], bounds[1:])]:
+            f.result()
+    t2 = time.perf_counter()
+    elapsed = t2 - t0
     if timings is not None:
-        timings.update(clock, total_s=elapsed, frames=n_total, pass1_frames=len(samples))
+        timings.update(pass1_s=t1 - t0, pass2_s=t2 - t1, total_s=elapsed, frames=n_total,
+                       pass1_frames=len(samples), workers=workers, chunks=n_chunks)
     return PoseSeq(
         xy=xy_all, z=z_all, vis=vis_all,
         fps=float(capture_fps or container_fps), width=width, height=height,

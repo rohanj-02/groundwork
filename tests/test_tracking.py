@@ -26,11 +26,27 @@ def runs():
 
 def test_extract_reports_timings(runs):
     pose, t = runs["s003"]
-    assert {"setup_s", "decode_s", "pass1_s", "pass2_s", "total_s", "frames", "pass1_frames"} <= set(t)
+    assert {"pass1_s", "pass2_s", "total_s", "frames", "pass1_frames", "workers"} <= set(t)
     assert t["frames"] == pose.n_frames
     assert 0 < t["pass1_frames"] < t["frames"]
-    assert all(t[k] > 0 for k in ("setup_s", "decode_s", "pass1_s", "pass2_s"))
+    assert t["pass1_s"] > 0 and t["pass2_s"] > 0 and t["pass1_s"] + t["pass2_s"] <= t["total_s"]
+    assert t["workers"] >= 1
     assert pose.throughput_fps == pytest.approx(t["frames"] / t["total_s"])
+
+
+def test_one_worker_and_several_agree(runs):
+    """Pass 1 is split across workers with identical results; pass 2 restarts tracking at each chunk after a
+    one-second warm-up, which may move a landmark by a fraction of a pixel but nothing downstream."""
+    pose, t = runs["s003"]
+    assert t["workers"] > 1, "this machine runs one worker by default; nothing to compare"
+    one = extract(CLIPS / "arellano2015_s003.mov", DEFAULT_MODEL, workers=1)
+    d = np.linalg.norm(pose.xy - one.xy, axis=2)
+    assert (np.isfinite(pose.xy) == np.isfinite(one.xy)).all()
+    assert np.median(d[np.isfinite(d)]) <= 0.1
+    got, want = _summary(pose), _summary(one)
+    assert {k: got[k] for k in ("view", "level", "ok", "steps")} == {k: want[k] for k in ("view", "level", "ok", "steps")}
+    for k in ("cadence", "reach_ic", "tibia_lr"):
+        assert got[k] == pytest.approx(want[k], abs=0.01), k
 
 
 def _summary(pose):
