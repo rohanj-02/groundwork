@@ -190,3 +190,18 @@ def test_reference_runner_is_judged_and_not_flagged_likely(trial):
     assert f["verdict"]["level"] in ("not_detected", "possible")
     reach = {s["id"]: s for s in f["verdict"]["signs"]}["reach_ic"]
     assert 10 < reach["percentile"] < 90
+
+
+@pytest.mark.data
+def test_stride_close_to_force_plate_on_one_trial(trial):
+    """Speed entered: stride length is off only by the step-rate error. Across all 95 trials at 50 fps the
+    10-90% error is -0.5 to +0.5% (scripts/validate_stride.py, docs/validation/stride.md); 1% leaves room."""
+    from gaitcoach.side import analyze_side
+    from gaitcoach.verdict import resolve_speed, stride_length
+
+    dt = np.diff(trial.contacts_s)
+    dt = dt[(dt > 0.5 * np.median(dt)) & (dt < 1.5 * np.median(dt))]
+    truth_m = trial.speed_ms * 2 * float(np.median(dt))
+    a = analyze_side(to_pose(trial, 50.0))
+    st = stride_length(a.cadence_spm, resolve_speed(a, trial.speed_ms, None))
+    assert st["stride_m"] == pytest.approx(truth_m, rel=0.01)
