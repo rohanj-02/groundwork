@@ -8,6 +8,7 @@ import re
 import sys
 from pathlib import Path
 
+from . import limits
 from .feedback import LEVEL_TEXT, NOT_MEDICAL, pct_short
 
 _CITE_SHORT = re.compile(r"^([A-Z][A-Za-z'-]+)[^.]*?\.\s.*?(\d{4})")
@@ -114,14 +115,32 @@ def report_md(f: dict) -> str:
     return "\n".join(lines)
 
 
+def _in_range(bounds: tuple[float, float], what: str):
+    """argparse type: a number inside bounds (the web app's ranges), else a usage error naming them."""
+    lo, hi = bounds
+
+    def parse(text: str) -> float:
+        try:
+            v = float(text)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"{text!r} is not a number") from None
+        if not lo <= v <= hi:                                     # also rejects nan
+            raise argparse.ArgumentTypeError(f"{text} is outside {lo:g} to {hi:g} ({what})")
+        return v
+    return parse
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="gaitcoach")
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("analyze", help="analyse one or more videos")
     a.add_argument("videos", nargs="+", type=Path)
-    a.add_argument("--speed", type=float, help="treadmill speed in m/s")
-    a.add_argument("--height", type=float, help="runner height in cm")
-    a.add_argument("--capture-fps", type=float, help="real capture rate for slow-motion files")
+    a.add_argument("--speed", type=_in_range(limits.SPEED_MS, "treadmill speed in m/s; 10 km/h is 2.8 m/s"),
+                   help="treadmill speed in m/s (1 to 8)")
+    a.add_argument("--height", type=_in_range(limits.HEIGHT_CM, "runner height in cm"),
+                   help="runner height in cm (120 to 220)")
+    a.add_argument("--capture-fps", type=_in_range(limits.CAPTURE_FPS, "frames per second"),
+                   help="real capture rate for slow-motion files (24 to 1000)")
     a.add_argument("--llm", help="Ollama model for the wording, e.g. llama3.1:8b (default: fixed template)")
     a.add_argument("--out", type=Path, default=Path("out"))
     s = sub.add_parser("serve", help="start the web interface")

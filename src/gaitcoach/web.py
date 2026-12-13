@@ -16,6 +16,8 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from . import limits
+
 REPO = Path(__file__).resolve().parents[2]
 JOBS_DIR = REPO / "out" / "web"
 CLIPS_DIR = REPO / "data" / "clips"
@@ -90,8 +92,8 @@ class Handler(BaseHTTPRequestHandler):
         self._send(code, json.dumps(obj).encode(), "application/json")
 
     def _params(self, q: dict) -> dict:
-        return {"speed_ms": _num(q, "speed", 1.0, 8.0), "height_cm": _num(q, "height", 120, 220),
-                "capture_fps": _num(q, "fps", 24, 1000)}
+        return {"speed_ms": _num(q, "speed", *limits.SPEED_MS), "height_cm": _num(q, "height", *limits.HEIGHT_CM),
+                "capture_fps": _num(q, "fps", *limits.CAPTURE_FPS)}
 
     def do_GET(self):
         url = urlparse(self.path)

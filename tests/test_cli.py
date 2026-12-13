@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from gaitcoach import cli, pipeline
+from gaitcoach import limits as cli_limits
 from gaitcoach.pipeline import build_findings
 from synth import empty_pose, make_runner
 
@@ -141,3 +142,35 @@ def test_main_serve_hands_options_to_the_web_server(monkeypatch):
     assert seen == [("127.0.0.1", 9999, "llama3.1:8b")]
     cli.main(["serve"])
     assert seen[-1] == ("127.0.0.1", 8642, None)
+
+
+@pytest.mark.parametrize("flag,value", [
+    ("--speed", "0"), ("--speed", "-3"), ("--speed", "50"), ("--speed", "nan"),
+    ("--height", "1.72"), ("--height", "0"), ("--height", "-170"),
+    ("--capture-fps", "0"), ("--capture-fps", "5"),
+])
+def test_main_rejects_implausible_numbers(tmp_path, fake_extract, capsys, flag, value):
+    """Height in metres, a negative speed or a zero frame rate must stop with a message, not give a verdict."""
+    with pytest.raises(SystemExit) as e:
+        cli.main(["analyze", str(tmp_path / "a.mp4"), flag, value, "--out", str(tmp_path / "o")])
+    assert e.value.code == 2
+    assert fake_extract == []
+    assert flag in capsys.readouterr().err
+
+
+def test_main_accepts_the_same_ranges_as_the_web_app(tmp_path, fake_extract):
+    for speed, height, fps in (("1", "120", "24"), ("8", "220", "1000")):
+        assert cli.main(["analyze", str(tmp_path / "a.mp4"), "--speed", speed, "--height", height,
+                         "--capture-fps", fps, "--out", str(tmp_path / "o")]) == 0
+    assert web_ranges() == (cli_limits.SPEED_MS, cli_limits.HEIGHT_CM, cli_limits.CAPTURE_FPS)
+
+
+def web_ranges():
+    from gaitcoach import web
+    h = web.Handler.__new__(web.Handler)
+    lo = h._params({"speed": ["1"], "height": ["120"], "fps": ["24"]})
+    hi = h._params({"speed": ["8"], "height": ["220"], "fps": ["1000"]})
+    out = h._params({"speed": ["0.99"], "height": ["119"], "fps": ["23"]})
+    assert None not in lo.values() and None not in hi.values() and set(out.values()) == {None}
+    return ((lo["speed_ms"], hi["speed_ms"]), (lo["height_cm"], hi["height_cm"]),
+            (lo["capture_fps"], hi["capture_fps"]))
