@@ -1,0 +1,165 @@
+# The feedback checker: what it guarantees
+
+By default, Groundwork's feedback is a fixed template written by the engine. When a language model is used (local
+Ollama or a hosted API, see the README), it only rewords that feedback. Its reply is shown only if the checker in
+`src/gaitcoach/feedback.py` (`trace`, which also runs `validate`) finds nothing wrong. After two rejected replies,
+the template is shown instead, and the report says which wording source was used.
+
+## How a reply is checked
+
+The model is given a closed **fact table** (`feedback.fact_table`). Each fact is one computed result, with the
+engine's own sentence for it and the numbers that belong to it, sorted by unit:
+
+| Fact id | What it holds |
+|---|---|
+| `verdict` | the verdict level and headline, and its thresholds (75th, 90th percentile) |
+| `reach`, `shin` | the two signs: median, spread, by-leg medians, reference percentiles, percentile, approximate cm |
+| `knee` | knee bend at landing (information only) |
+| `step_rate` | step rate, reference range, percentile, the step-rate target of the cue that has one |
+| `speed` | speed in m/s, km/h and leg lengths per second, its range, the height used |
+| `stride` | stride and step length in m and leg lengths, and its range |
+| `confidence` | the confidence level, its sentence and the factors behind it |
+| `observation`, `interpretation`, `refused.N`, `note.N`, `change.N` | the engine's own sentences |
+
+Only facts the clip has are offered. For example, a refused clip has no `reach` or `stride`.
+
+The model must reply with `{"sentences": [{"text", "facts": [ids]}], "cue_ids": [...]}`. The reply is rejected if
+any of these fails.
+
+**Per sentence (`trace`):**
+1. It cites at least one fact, and every id it cites exists for this clip.
+2. **Numbers:** every number in it, whether written as digits or words, equals a value of a cited fact, at the
+   precision written and in the same unit. Units are percentile, percent, steps per minute, degrees, leg lengths,
+   leg lengths per second, m/s, km/h, m and cm. A number with no unit must still belong to a cited fact. So a number
+   taken from a fact the sentence does not cite is rejected, even if it appears elsewhere in the findings.
+3. **Topics:**
+   - A sentence that names a measured topic must cite that topic's fact. The topics are the verdict or overstriding,
+     foot ahead of hip, shin angle, knee bend, step rate, stride length and confidence.
+   - On a clip with no measurement of the topic (a refused clip), it may only restate a cited engine sentence that
+     names that topic.
+4. It states something about a fact it cites. That means it names the fact's topic, or, for the engine's own
+   sentences, shares a content word with it.
+
+**On the whole text (`validate`):**
+
+5. Cue ids are known, fit the verdict and fit this clip. At least one is chosen when any are available. The advice
+   text itself is never written by the model; it comes from `rules/overstride.yaml` with its evidence tier and
+   citations.
+6. No diagnostic, injury, outcome or health terms; no claim that a change would reduce load or impact; no
+   statement that step rate is too low, too high or a target; no advice beyond the chosen cues; no unverifiable
+   quantities ("twice", "a third").
+7. The verdict keeps its strength:
+   - "likely" stays hedged;
+   - "possible" is not stated as likely or certain;
+   - "not detected" is not turned into overstriding;
+   - a refused clip is not judged.
+8. Each sign's direction matches the engine: a sign that does not stand out is not called raised, and one that does
+   is not called usual.
+9. The confidence level is stated as computed, is not overstated, and a low confidence is acknowledged.
+10. The text is at most 700 characters.
+
+## What this guarantees
+
+If a model's wording is shown:
+- every number in it is a computed value of a fact its sentence cites, in the same unit;
+- every sentence cites at least one computed fact;
+- no sentence names a measured topic without citing that measurement;
+- the cues are known, apply to the clip, and are not reworded;
+- the verdict strength, each sign's direction and the confidence level are stated as the engine computed them,
+  wherever the wording uses the phrases the checker recognises.
+
+Each sentence's cited facts are kept in `findings.json` (`feedback.trace`), and the web report shows them under
+"What each sentence is based on".
+
+## What it does not guarantee
+
+The checker is a set of rules on numbers, fact ids and recognised words. It does not understand language, so:
+- **Unrecognised paraphrase.** A sentence can cite the right fact and still misdescribe it in words the patterns do
+  not recognise. For example, a direction or comparison phrased in an unusual way may pass.
+- **Engine sentences.** A sentence that restates an engine sentence (`observation`, a refusal reason, a note) is
+  checked for shared content words and numbers, not for meaning.
+- **Over-rejection.** The checker also rejects some faithful wording. Every rejection falls back to the engine's
+  template, never to unchecked text.
+- **Correctness of the facts.** A fact can be traced and still be wrong if the measurement is. The measurement limits
+  are in the README and `docs/validation/`.
+
+So: **every number and every named measurement in shown model wording traces to a computed fact, and the wording
+cannot invent a number, a measurement or a cue. It is not a proof that every sentence means exactly what the fact
+says.** "Hallucination-free" is stronger than this. A fair description is "every claim checked against computed
+metrics; unverifiable wording is rejected and replaced by a template".
+
+## Tests
+
+- `tests/test_trace.py` has 45 tests:
+  - the engine's own template sentences trace in every scenario (so the checker does not reject the truth);
+  - hand-written faithful replies pass;
+  - eleven planted faults are each rejected: an invented number, a number borrowed from another fact, a wrong unit,
+    an uncited topic, no facts, an unknown fact, filler, a wrong direction, an overstated verdict, an invented cue,
+    and a cue that does not fit the clip;
+  - malformed replies are rejected;
+  - a refused clip cannot gain a measurement.
+- `tests/test_feedback_llm.py` and `tests/test_llm.py` (mocked) check that the model's reply goes through `trace`
+  for every backend, with a retry and then the template.
+
+## Measured with local models
+
+Command: `uv run python scripts/eval_llm_trace.py --models llama3.1:8b qwen3:8b --runs 4`, run on 13 Dec 2026
+with Ollama on this Mac. It runs five clips covering every verdict level, four runs each, and up to two replies per
+run before the template is used.
+
+| model | clip (verdict) | runs | shown on 1st try | shown after retry | template used |
+|---|---|---|---|---|---|
+| llama3.1:8b | likely (synthetic) (likely) | 4 | 2 | 1 | 1 |
+| llama3.1:8b | possible (synthetic) (possible) | 4 | 2 | 2 | 0 |
+| llama3.1:8b | not detected (synthetic) (not_detected) | 4 | 1 | 1 | 2 |
+| llama3.1:8b | s003, speed entered (possible) | 4 | 2 | 0 | 2 |
+| llama3.1:8b | refused (front view) (inconclusive) | 4 | 0 | 1 | 3 |
+| qwen3:8b | likely (synthetic) (likely) | 4 | 2 | 2 | 0 |
+| qwen3:8b | possible (synthetic) (possible) | 4 | 0 | 0 | 4 |
+| qwen3:8b | not detected (synthetic) (not_detected) | 4 | 0 | 1 | 3 |
+| qwen3:8b | s003, speed entered (possible) | 4 | 0 | 1 | 3 |
+| qwen3:8b | refused (front view) (inconclusive) | 4 | 0 | 0 | 4 |
+
+In total:
+- **llama3.1:8b:** 12 of 20 runs showed model wording (7 on the first reply, 5 after a retry); 8 fell back to the
+  template.
+- **qwen3:8b:** 6 of 20 runs showed model wording; 14 fell back.
+
+**Rejection reasons, llama3.1:8b (counted once per rejected reply):**
+- 11 x mentions the verdict
+- 6 x summary contradicts the verdict
+- 4 x mentions knee bend, which this clip has no fact for
+- 4 x mentions shin angle, which this clip has no fact for
+- 3 x mentions confidence
+- 3 x mentions stride length, which this clip has no fact for
+- 3 x mentions step rate, which this clip has no fact for
+- 2 x cites unknown fact
+- 2 x mentions foot ahead of hip, which this clip has no fact for
+- 2 x summary judges overstriding on a clip that could not be judged
+- 2 x does not state any fact it cites
+- 1 x number not in the facts it cites
+- 1 x no cue chosen
+- 1 x ReadTimeout
+- 1 x summary too long
+- 1 x summary drops the hedge; the verdict is only possible
+- 1 x states certainty
+
+**Rejection reasons, qwen3:8b (counted once per rejected reply):**
+- 26 x mentions the verdict
+- 21 x cue_ids is not a list
+- 7 x summary contradicts the verdict
+- 2 x summary drops the hedge; the verdict is only possible
+- 1 x ReadTimeout
+- 1 x cites unknown fact
+
+**Reading it**
+- **Strictness.** This checker is much stricter than the earlier `validate`-only check. That check accepted 9 of 10
+  llama3.1:8b and 8 of 10 qwen3:8b replies in a partial run recorded in PROGRESS.md, using different clips.
+- **Most common rejection.** A sentence that names the verdict ("possible", "likely", "signs", "overstriding")
+  without citing the `verdict` fact.
+- **Refused clips.** On the refused front-view clip, llama3.1:8b often talked about shin, knee, stride or step rate,
+  which that clip has no measurement of. These rejections are the checker working as meant.
+- **qwen3:8b.** Its most frequent other problem was malformed JSON (`cue_ids` not a list).
+- **Cost of rejection.** Every rejection costs only wording: the runner then sees the engine's template.
+- **Size of the run.** This is a small run (20 per model) on two local 8B models. Hosted models have not been run
+  (no key was used).

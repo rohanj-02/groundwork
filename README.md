@@ -187,8 +187,9 @@ As recorded in [PROGRESS.md](PROGRESS.md) and [docs/validation/](docs/validation
   further ahead at the same speed (CI 0.011 to 0.030), cross-sectional only ([ric.md](docs/validation/ric.md)).
 - **Sample clip s003:** "possible". Foot ahead of hip is above all 327 reference runners; shin angle is around the 22nd
   percentile.
-- **LLM wording (partial run):** the validator accepted 9 of 10 llama3.1:8b replies and 8 of 10 qwen3:8b replies; the
-  rejected ones fell back to the template.
+- **LLM wording:** with the traced checker, local llama3.1:8b wording was shown in 12 of 20 runs and qwen3:8b in 6 of 20,
+  over five clips; the rest fell back to the template ([llm_checker.md](docs/llm_checker.md)). The earlier,
+  looser validator accepted 9 of 10 and 8 of 10 replies in a partial run.
 - **Tests:** synthetic runners with known answers, invariants (for example, more reach never lowers the verdict), golden
   numbers for the four real clips, mocked-LLM and web tests. See [tests/README.md](tests/README.md).
 
