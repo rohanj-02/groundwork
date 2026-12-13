@@ -151,17 +151,31 @@ def main(argv: list[str] | None = None) -> int:
                    help="runner height in cm (120 to 220)")
     a.add_argument("--capture-fps", type=_in_range(limits.CAPTURE_FPS, "frames per second"),
                    help="real capture rate for slow-motion files (24 to 1000)")
-    a.add_argument("--llm", help="Ollama model for the wording, e.g. llama3.1:8b (default: fixed template)")
+    a.add_argument("--llm", help="model for the wording, e.g. llama3.1:8b for Ollama (default: fixed template; "
+                                 "or set GAITCOACH_LLM_MODEL)")
+    a.add_argument("--llm-provider", choices=["ollama", "openai", "anthropic"],
+                   help="where the model runs (default: ollama, or GAITCOACH_LLM_PROVIDER); hosted ones read "
+                        "their key from GAITCOACH_LLM_API_KEY")
     a.add_argument("--out", type=Path, default=Path("out"))
     s = sub.add_parser("serve", help="start the web interface")
     s.add_argument("--port", type=int, default=8642)
     s.add_argument("--host", default="127.0.0.1")
-    s.add_argument("--llm", help="Ollama model for the wording")
+    s.add_argument("--llm", help="model for the wording (see analyze --llm)")
+    s.add_argument("--llm-provider", choices=["ollama", "openai", "anthropic"], help="see analyze --llm-provider")
     args = ap.parse_args(argv)
+
+    from .llm import LLMConfigError, config_from
+    try:
+        llm_cfg = config_from(os.environ, args.llm_provider, args.llm)
+    except LLMConfigError as e:
+        ap.error(str(e))
+    if llm_cfg is not None and llm_cfg.hosted:
+        print(f"gaitcoach: feedback wording by {llm_cfg.label}; the findings (numbers and sentences, never the "
+              f"video) are sent to {llm_cfg.base_url}", file=sys.stderr, flush=True)
 
     if args.cmd == "serve":
         from .web import serve
-        serve(args.host, args.port, args.llm)
+        serve(args.host, args.port, llm_cfg)
         return 0
 
     from .pipeline import analyze_video
@@ -175,7 +189,7 @@ def main(argv: list[str] | None = None) -> int:
         os.dup2(devnull, 2)
         problem = None
         try:
-            f = analyze_video(video, out_dir, args.speed, args.height, args.capture_fps, args.llm,
+            f = analyze_video(video, out_dir, args.speed, args.height, args.capture_fps, llm_cfg,
                               progress=lambda m: print(f"[{video.name}] {m}", flush=True))
         except InputError as e:
             problem = e                                           # reported once stderr is back

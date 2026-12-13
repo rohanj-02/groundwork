@@ -83,7 +83,12 @@ def attach_feedback(findings: dict, rule: dict, llm_model: str | None = None) ->
     The single place feedback is assembled (build_findings uses it for the template, analyze_video
     again for the model after the landing frames are saved)."""
     base = {k: v for k, v in findings.items() if k != "feedback"}
-    out = fb.ollama_feedback(base, rule, llm_model) if llm_model else fb.template(base, rule)
+    if not llm_model:
+        out = fb.template(base, rule)
+    elif isinstance(llm_model, str):                              # an Ollama model name, as before
+        out = fb.ollama_feedback(base, rule, llm_model)
+    else:                                                         # llm.LLMConfig: Ollama or a hosted API
+        out = fb.llm_feedback(base, rule, llm_model)
     findings["feedback"] = fb.feedback_block(out, rule)
     return findings
 

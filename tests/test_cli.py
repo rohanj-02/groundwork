@@ -139,7 +139,7 @@ def test_main_serve_hands_options_to_the_web_server(monkeypatch):
     import gaitcoach.web as web
     monkeypatch.setattr(web, "serve", lambda host, port, llm: seen.append((host, port, llm)))
     assert cli.main(["serve", "--port", "9999", "--llm", "llama3.1:8b"]) == 0
-    assert seen == [("127.0.0.1", 9999, "llama3.1:8b")]
+    assert [(h, p, c.label) for h, p, c in seen] == [("127.0.0.1", 9999, "ollama:llama3.1:8b")]
     cli.main(["serve"])
     assert seen[-1] == ("127.0.0.1", 8642, None)
 

@@ -972,9 +972,10 @@ def _prompt(findings: dict, rule: dict) -> str:
     )
 
 
-def ollama_feedback(findings: dict, rule: dict, model: str, timeout: float = 120.0) -> dict:
-    """Ask a local model for the wording; fall back to the template if it cannot be trusted."""
-    import httpx
+def llm_feedback(findings: dict, rule: dict, cfg, timeout: float = 120.0) -> dict:
+    """Ask a language model (llm.LLMConfig: local Ollama or a hosted API) for the wording; fall back to the
+    template if it cannot be trusted. The model's reply is shown only if validate() finds nothing wrong."""
+    from . import llm
 
     if "advice" not in findings:
         findings = {**findings, "advice": advice(findings, rule)}
@@ -983,18 +984,14 @@ def ollama_feedback(findings: dict, rule: dict, model: str, timeout: float = 120
     rejected = []
     for _attempt in range(2):
         try:
-            r = httpx.post(OLLAMA_URL, timeout=timeout, json={
-                "model": model, "messages": messages, "stream": False, "format": "json",
-                "options": {"temperature": 0.2}})
-            r.raise_for_status()
-            content = r.json()["message"]["content"]
-            reply = json.loads(content)
-        except Exception as e:  # server down, bad JSON, timeout
+            content = llm.chat(cfg, messages, timeout=timeout)
+            reply = llm.reply_json(content)
+        except Exception as e:  # server down, bad JSON, timeout, refused key (llm.chat strips the key)
             rejected.append([f"{type(e).__name__}: {e}"[:200]])
             break
         errs = validate(reply, findings, rule)
         if not errs:
-            return {"summary": reply["summary"].strip(), "cue_ids": reply["cue_ids"], "source": f"ollama:{model}",
+            return {"summary": reply["summary"].strip(), "cue_ids": reply["cue_ids"], "source": cfg.label,
                     "rejected": rejected}
         rejected.append(errs)
         messages += [{"role": "assistant", "content": content},
@@ -1002,6 +999,13 @@ def ollama_feedback(findings: dict, rule: dict, model: str, timeout: float = 120
                       ". Rewrite it using only the facts given. JSON only."}]
     fallback["rejected"] = rejected
     return fallback
+
+
+def ollama_feedback(findings: dict, rule: dict, model: str, timeout: float = 120.0) -> dict:
+    """llm_feedback with a local Ollama model (kept for callers of the original API)."""
+    from .llm import PROVIDERS, LLMConfig
+
+    return llm_feedback(findings, rule, LLMConfig("ollama", model, PROVIDERS["ollama"]["base_url"]), timeout)
 
 
 def feedback_block(out: dict, rule: dict) -> dict:

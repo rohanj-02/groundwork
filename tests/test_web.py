@@ -109,7 +109,7 @@ def test_index_page(site):
 
 def test_samples_lists_only_videos(site):
     r = request("GET", "/api/samples")
-    assert r.status == 200 and r.json() == {"samples": ["demo_s123.mov"], "llm": None}
+    assert r.status == 200 and r.json() == {"samples": ["demo_s123.mov"], "llm": None, "llm_hosted": False}
 
 
 def test_samples_without_clips_dir(site, monkeypatch):

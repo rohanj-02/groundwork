@@ -38,7 +38,7 @@ def _inside(base: Path, *parts: str) -> Path | None:
 _jobs: dict[str, dict] = {}
 _lock = threading.Lock()
 _pool = ThreadPoolExecutor(max_workers=1)     # pose tracking is heavy; one clip at a time
-_llm: str | None = None
+_llm = None                                    # llm.LLMConfig, an Ollama model name, or None
 
 
 def _num(q: dict, key: str, lo: float, hi: float) -> float | None:
@@ -120,7 +120,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, html, "text/html; charset=utf-8")
         if parts == ["api", "samples"]:
             clips = sorted(p.name for p in CLIPS_DIR.glob("*") if p.suffix.lower() in _VIDEO_EXT) if CLIPS_DIR.exists() else []
-            return self._json({"samples": clips, "llm": _llm})
+            return self._json({"samples": clips, "llm": getattr(_llm, "label", _llm),
+                               "llm_hosted": bool(getattr(_llm, "hosted", False))})
         if len(parts) == 3 and parts[:2] == ["api", "jobs"]:
             with _lock:
                 job = dict(_jobs.get(parts[2], {}))
@@ -170,7 +171,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"error": "not found"}, 404)
 
 
-def serve(host: str = "127.0.0.1", port: int = 8642, llm: str | None = None):
+def serve(host: str = "127.0.0.1", port: int = 8642, llm=None):
     global _llm
     _llm = llm
     JOBS_DIR.mkdir(parents=True, exist_ok=True)
