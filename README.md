@@ -86,7 +86,10 @@ uv run gaitcoach analyze data/clips/arellano2015_s003.mov --speed 3.0
 
 This writes `out/arellano2015_s003/report.md`, `findings.json` and six annotated landing frames. Clips `.s004`
 to `.s006` from the same article are the other samples (s004 and s006 are rear views, which the gate refuses for this
-rule; s005 is a sprint). Options: `--height` (cm), `--capture-fps` for slow-motion files stored at 30 fps.
+rule; s005 is a sprint tracked in too few frames, which the gate also refuses). Options: `--speed` (m/s, 1 to 8),
+`--height` (cm, 120 to 220), `--capture-fps` (24 to 1000) for slow-motion files stored at 30 fps; a value outside
+its range stops with a usage error. A file that is missing or cannot be read as a video gets a one-line message, the
+other videos are still analysed, and the exit code is 1.
 
 ### Web interface
 
@@ -95,7 +98,9 @@ uv run gaitcoach serve              # http://127.0.0.1:8642
 ```
 
 A single local page (standard library server): upload a clip or pick a sample from `data/clips/`. Uploads stay on the
-machine under `out/web/`.
+machine under `out/web/`. Analysing an upload, or a sample without cached pose in `data/cache/`, needs the pose model
+from the step above. A speed or height outside the ranges above is ignored, and the speed is then estimated from the
+video (the report says which). A finished report's address (`#job=…`) still opens after the server restarts.
 
 ### Optional: local LLM wording
 
