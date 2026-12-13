@@ -365,3 +365,9 @@ def test_root_falls_back_to_classic(site, tmp_path, monkeypatch):
 def test_assets_are_path_safe(site, built_app, path):
     (built_app / "assets" / ".hidden").write_text("secret")
     assert request("GET", path).status == 404
+
+
+def test_classic_page_does_not_call_a_hosted_model_local(site):
+    """The page names who wrote the wording; a hosted provider must not be shown as a local model."""
+    page = request("GET", "/classic").body.decode()
+    assert "hosted model" in page and "source.startsWith('ollama:')" in page

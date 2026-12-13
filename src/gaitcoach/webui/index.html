@@ -274,7 +274,7 @@ function render(f,job){const v=f.verdict,[kick,head,cv]=LEVEL[v.level],R=$('repo
   out.push(h('div',{class:'verdict',style:{'--v':`var(${cv})`}},h('div',{class:'kicker'},'Overstriding · '+kick),h('h3',{},head),
     h('p',{},summary),
     conf?h('div',{class:'conf'},'Confidence: ',h('b',{},conf)):null,
-    h('div',{class:'src'},f.video+' · wording: '+(f.feedback.source==='template'?'fixed template':'local model '+f.feedback.source.replace('ollama:','')+', checked against the measurements'))));
+    h('div',{class:'src'},f.video+' · wording: '+(f.feedback.source==='template'?'fixed template':(f.feedback.source.startsWith('ollama:')?'local model '+f.feedback.source.slice(7):'hosted model '+f.feedback.source)+', checked against the measurements'))));
   if(v.level==='inconclusive'){
     out.push(h('section',{},h('h2',{},'Why this clip could not be judged'),h('ul',{class:'reasons'},f.quality.reasons.map(r=>h('li',{},r)))));
     const steps=a?a.recommendation.map(r=>r.text):f.feedback.cues.map(c=>c.text);
