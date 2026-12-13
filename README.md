@@ -34,7 +34,7 @@ flowchart LR
     M --> C[Percentiles vs reference runners<br/>at the same speed, per leg length]
     C --> D[Verdict: not detected / possible /<br/>likely / inconclusive]
     D --> A[Structured advice from a template]
-    A -. optional .-> L[Local LLM rewording via Ollama]
+    A -. optional .-> L[LLM rewording: local Ollama<br/>or a hosted API]
     L --> X{Validator: every number grounded,<br/>no diagnosis, hedging kept}
     X -- rejected twice --> A
 ```
@@ -102,13 +102,45 @@ machine under `out/web/`. Analysing an upload, or a sample without cached pose i
 from the step above. A speed or height outside the ranges above is ignored, and the speed is then estimated from the
 video (the report says which). A finished report's address (`#job=…`) still opens after the server restarts.
 
-### Optional: local LLM wording
+### Optional: LLM wording
+
+By default the feedback is a fixed template. A language model can reword it. Each reply goes through the checker
+described under "How it works", and after two rejected replies the template is used.
+
+The model is local by default, through [Ollama](https://ollama.com):
 
 ```bash
 ollama pull llama3.1:8b
 uv run gaitcoach analyze data/clips/arellano2015_s003.mov --llm llama3.1:8b
 uv run pytest --run-llm -m llm      # live tests against Ollama
 ```
+
+A hosted model works too. Choose it with a flag or the environment:
+
+| Setting | Flag | Environment variable | Default |
+|---|---|---|---|
+| Provider: `ollama`, `openai` or `anthropic` | `--llm-provider` | `GAITCOACH_LLM_PROVIDER` | `ollama` |
+| Model name at that provider | `--llm` | `GAITCOACH_LLM_MODEL` | none (template) |
+| API key, needed by `openai` and `anthropic` | none: environment only | `GAITCOACH_LLM_API_KEY` | none |
+| Server address | none | `GAITCOACH_LLM_BASE_URL` | the provider's public API |
+
+```bash
+export GAITCOACH_LLM_PROVIDER=openai          # or anthropic
+export GAITCOACH_LLM_MODEL=<model name>
+export GAITCOACH_LLM_API_KEY=<your key>
+uv run gaitcoach analyze data/clips/arellano2015_s003.mov    # or: uv run gaitcoach serve
+```
+
+- **`openai`** speaks the OpenAI chat-completions format, so it also covers any server that offers that format: set
+  `GAITCOACH_LLM_BASE_URL`, for example to a gateway or a local vLLM or llama.cpp server.
+- **`anthropic`** uses the Anthropic Messages API.
+- **Errors:** a hosted provider without a key or model stops at start with a usage error. The key is never written to
+  the findings, the report or an error message.
+- **What leaves the machine:** a hosted provider receives the prompt, which holds the findings' numbers and the
+  engine's own sentences. It never receives the video or any frame. The CLI says so on stderr when a hosted provider
+  is in use.
+- **Testing:** the hosted backends are covered by mocked tests (`tests/test_llm.py`) and have not been run against a
+  live hosted API here.
 
 ## Results so far
 
