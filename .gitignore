@@ -1,8 +1,13 @@
+# Large or local-only material. Anchored to the repo root so that package data
+# such as src/gaitcoach/data/ is NOT ignored.
+/data/
+/models/
+/out/
+
+# Python and tooling
 .venv/
 __pycache__/
 *.pyc
-data/
-models/
-out/
 .pytest_cache/
 .DS_Store
+.claude/
