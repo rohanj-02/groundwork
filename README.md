@@ -32,24 +32,38 @@ flowchart LR
     Q -- passes --> S[Landings: peak reach + 30 ms<br/>leading leg, no left/right labels needed]
     S --> M[Per landing: foot ahead of hip,<br/>shin angle, knee bend, step rate]
     M --> C[Percentiles vs reference runners<br/>at the same speed, per leg length]
+    M --> SL[Stride length:<br/>belt speed x stride time]
     C --> D[Verdict: not detected / possible /<br/>likely / inconclusive]
     D --> A[Structured advice from a template]
     A -. optional .-> L[LLM rewording: local Ollama<br/>or a hosted API]
-    L --> X{Validator: every number grounded,<br/>no diagnosis, hedging kept}
+    L --> X{Checker: every sentence cites its facts,<br/>numbers and topics traced, no diagnosis}
     X -- rejected twice --> A
 ```
 
+- **Tracking** runs MediaPipe in two passes: it finds the runner in a few frames per second, then tracks every
+  frame inside the runner's region. Both passes run several pose models in parallel threads (`pose.default_workers()`:
+  half the cores, at most four). On an Apple M5 Pro this tracks the 480p sample clips at 71 to 95 frames per second,
+  against 31 to 39 single-threaded, with the same measurements ([throughput.md](docs/validation/throughput.md)).
 - **Landing detection** works from whichever ankle is furthest ahead of the hip, so pose-model left/right swaps do not
   break it. Contact is placed 30 ms after peak forward reach, a delay measured against force plates.
 - **Two signs** decide overstriding: foot ahead of hip at landing and shin angle just after landing. A single sign that
   stands out gives "possible"; both give "likely". Knee bend and step rate are shown as information only.
 - **Speed** comes from the treadmill setting if entered, otherwise from the lowest toe's speed in the video (plus or
   minus 10%). A speed estimated from video never yields "likely".
+- **Stride length** is belt speed times stride time (two steps), the treadmill definition, in metres and leg lengths.
+  Against force plates on 95 Fukuchi 2017 trials it is within ±0.5% for 80% of trials when the speed is entered, and
+  within −3% to +8% when the speed comes from the video ([stride.md](docs/validation/stride.md)). It is context, not
+  part of the verdict.
 - **Reference runners:** the Running Injury Clinic dataset (327 healthy runners at self-selected speeds), continued along
   the speed trend of Fukuchi 2017 above its range. Distances are in leg lengths so runners of any height compare.
-- **Feedback** is a deterministic template by default. With `--llm`, a local model only rewords it, and a validator
-  rejects replies with numbers not in the findings, diagnostic language, dropped hedging or unknown cue IDs; after
-  two rejected attempts the template is used. Evidence tiers and citations for every claim are in
+- **Feedback** is a deterministic template by default. With `--llm`, a language model only rewords it.
+  - Each sentence of the model's reply must name the facts it states, from a closed table of computed results.
+  - Its numbers must belong to those facts, in the same unit.
+  - Naming a measured topic it does not cite rejects the reply, and so does diagnostic language, a dropped hedge or
+    an unknown cue ID.
+  - After two rejected attempts the template is used.
+
+  [docs/llm_checker.md](docs/llm_checker.md) says exactly what this does and does not guarantee. Evidence tiers and citations for every claim are in
   [src/gaitcoach/rules/overstride.yaml](src/gaitcoach/rules/overstride.yaml) and [docs/advice_audit.md](docs/advice_audit.md).
 
 ## Quick start
@@ -97,7 +111,26 @@ other videos are still analysed, and the exit code is 1.
 uv run gaitcoach serve              # http://127.0.0.1:8642
 ```
 
-A single local page (standard library server): upload a clip or pick a sample from `data/clips/`. Uploads stay on the
+The server is the Python standard library's. It serves the React + three.js front end in `frontend/` once that has
+been built, and otherwise the original single page, which is always at `/classic`. To build the front end you need
+Node 20 or newer. Its packages stay in `frontend/node_modules`:
+
+```bash
+cd frontend
+npm ci              # installs exactly what package-lock.json lists
+npm test            # unit tests (vitest)
+npm run build       # writes src/gaitcoach/webui/app/, which gaitcoach serve picks up
+npm run dev         # optional: live-reloading app on :5173 that talks to a running gaitcoach serve
+```
+
+The build output is not committed. The front end adds a 3D replay of the tracked pose: the runner on a belt moving at
+the measured speed, each landing marked with the foot-ahead-of-hip distance, and orbit, scrub and slow-motion
+controls. One side-on camera does not measure depth, so the left and right limbs are drawn a fixed distance apart.
+Each sentence of the feedback can be expanded to show the facts it is based on.
+
+![3D replay of sample clip s003 at a landing](docs/media/replay_s003.jpg)
+
+Either page works the same way: upload a clip or pick a sample from `data/clips/`. Uploads stay on the
 machine under `out/web/`. Analysing an upload, or a sample without cached pose in `data/cache/`, needs the pose model
 from the step above. A speed or height outside the ranges above is ignored, and the speed is then estimated from the
 video (the report says which). A finished report's address (`#job=…`) still opens after the server restarts.
@@ -166,6 +199,8 @@ As recorded in [PROGRESS.md](PROGRESS.md) and [docs/validation/](docs/validation
   validation gap. The 21 degree knee bend on s003 may be such an offset.
 - Validation on video rests on four public clips of one runner; there are no hand-labelled or self-recorded sessions.
 - At 30 fps a landing is located to about 10 ms on average; 60 fps or more is better.
+- Stride length is checked against force plates in motion capture, not on real video: no clip here has a known
+  stride. Groundwork processes recorded clips; there is no live-camera mode.
 - Reference runners differ from any one user (RIC is mostly recreational, Fukuchi competitive); percentiles say how
   unusual a measure is, not whether it is harmful.
 
@@ -189,11 +224,14 @@ Rebuilding the reference tables or running the dataset validations needs `uv syn
 ## Repository layout
 
 ```
-src/gaitcoach/   pose.py (MediaPipe), side.py (landings and measures), quality.py (gate), verdict.py,
-                 reference.py, feedback.py (advice, LLM prompt, validator), pipeline.py, cli.py, web.py, webui/,
-                 rules/overstride.yaml, data/ (reference tables), loaders for each dataset
-scripts/         build and validate the reference tables, eval_advice.py (advice harness), demo.py
-tests/           ~1,200 tests; synth.py makes synthetic runners with known truth
+src/gaitcoach/   pose.py (MediaPipe), side.py (landings and measures), quality.py (gate), verdict.py (verdict,
+                 speed, stride length), reference.py, feedback.py (advice, LLM prompt, fact table and checker),
+                 llm.py (Ollama and hosted backends), pipeline.py, cli.py, web.py, webui/ (classic page; app/ is
+                 the front-end build), rules/overstride.yaml, data/ (reference tables), loaders for each dataset
+frontend/        React + three.js front end (Vite); src/*.test.js are its unit tests
+scripts/         build and validate the reference tables; validate_stride.py, bench_pose.py, eval_llm_trace.py,
+                 eval_advice.py (advice harness), demo.py
+tests/           ~1,350 tests; synth.py makes synthetic runners with known truth
 docs/            datasets, validation results, advice audit
 PLAN.md          research survey and design; PROGRESS.md: decisions, findings, next steps
 ```
