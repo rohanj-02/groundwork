@@ -33,6 +33,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tests"))
 sys.path.insert(0, str(REPO / "src"))
+# Cached pose for the real clips: data/cache/ (written by the app, gitignored) when present, else the copies
+# committed under tests/fixtures/pose/.
+POSE_DIR = REPO / "data" / "cache" if (REPO / "data" / "cache" / "s003.npz").exists() else REPO / "tests" / "fixtures" / "pose"
 
 from gaitcoach import feedback as fb  # noqa: E402
 from gaitcoach.cli import report_md  # noqa: E402
@@ -81,13 +84,13 @@ def findings_for(name: str) -> dict:
             pose = make_runner(source=f"{name}.mp4", **spec)[0]
         else:
             clip, kw, _, _ = REAL[name]
-            pose = PoseSeq.load(REPO / "data" / "cache" / f"{clip}.npz")
+            pose = PoseSeq.load(POSE_DIR / f"{clip}.npz")
             pose.source = f"{clip}.mov"
         return build_findings(pose, **kw)[0]
 
 
 def available_scenarios() -> list[str]:
-    real = [k for k, v in REAL.items() if (REPO / "data" / "cache" / f"{v[0]}.npz").exists()]
+    real = [k for k, v in REAL.items() if (POSE_DIR / f"{v[0]}.npz").exists()]
     return list(SCENARIOS) + real
 
 

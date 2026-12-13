@@ -17,7 +17,10 @@ import pytest
 TESTS = Path(__file__).resolve().parent
 REPO = TESTS.parent
 DATA = REPO / "data"
-CACHE = DATA / "cache"
+# Cached MediaPipe pose for the four Arellano 2015 clips: data/cache/ (written by the app, gitignored) when it
+# holds them, else the copies committed under tests/fixtures/pose/, so a fresh clone runs the real-clip tests.
+FIXTURE_POSE = TESTS / "fixtures" / "pose"
+CACHE = DATA / "cache" if (DATA / "cache" / "s003.npz").exists() else FIXTURE_POSE
 CLIPS = DATA / "clips"
 FUKUCHI = DATA / "fukuchi2017"
 GOLDEN = TESTS / "golden"
