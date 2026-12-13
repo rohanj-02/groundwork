@@ -12,7 +12,7 @@ from . import feedback as fb
 from . import quality, reference
 from .pose import PoseSeq, extract
 from .side import SideAnalysis, analyze_side
-from .verdict import cadence_context, judge, load_rule, resolve_speed
+from .verdict import cadence_context, judge, load_rule, resolve_speed, stride_length
 
 DEFAULT_MODEL = Path(__file__).resolve().parents[2] / "models" / "pose_landmarker_heavy.task"
 
@@ -55,6 +55,9 @@ def build_findings(pose: PoseSeq, speed_ms: float | None = None, height_cm: floa
         speed = resolve_speed(side, speed_ms, height_cm)
         findings["speed"] = speed
         findings["verdict"] = judge(side, rule, speed)
+        stride = stride_length(side.cadence_spm, speed)
+        if stride is not None:
+            findings["summary"]["stride"] = stride
         cc = cadence_context(side.cadence_spm, speed)
         findings["summary"]["cadence_reference"] = {p: cc["reference"][p] for p in ("10", "50", "90")}
         findings["summary"]["cadence_context"] = cc

@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from . import limits
-from .feedback import LEVEL_TEXT, NOT_MEDICAL, pct_short
+from .feedback import DEFAULT_HEIGHT_CM, LEVEL_TEXT, NOT_MEDICAL, pct_short
 
 _CITE_SHORT = re.compile(r"^([A-Z][A-Za-z'-]+)[^.]*?\.\s.*?(\d{4})")
 
@@ -76,6 +76,15 @@ def report_md(f: dict) -> str:
     if cad:
         lines += ["", f"**Step rate (context, not a fault):** {cad['text']} {cad.get('note', '')}".rstrip()]
     sp = f["speed"]
+    st = (f.get("summary") or {}).get("stride")
+    if st:
+        entered = bool(sp.get("speed_ms"))
+        how = "the treadmill speed you entered" if entered else "the speed estimated from the video"
+        assumed = f", assuming a height of {DEFAULT_HEIGHT_CM:.0f} cm" if st["height_assumed"] and not entered else ""
+        lo, hi = st["range_m"]
+        lines += ["", f"**Stride length (context):** {st['stride_m']:.2f} m ({lo:.2f} to {hi:.2f} m), or "
+                      f"{st['stride_ll']:.2f} leg lengths. A stride is two steps; it is {how} times the time per "
+                      f"stride{assumed}."]
     lines += ["", f"Speed {sp['ll_per_s']:.1f} leg lengths per second ({sp['source']}); the comparison is made per "
                   "leg length so that runners of different heights can be compared.", ""]
     # 3. interpretation
