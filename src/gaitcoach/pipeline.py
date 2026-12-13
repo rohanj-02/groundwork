@@ -145,7 +145,8 @@ def key_frames(video: Path, pose: PoseSeq, side: SideAnalysis, out_dir: Path, n:
 def analyze_video(video: Path, out_dir: Path, speed_ms: float | None = None, height_cm: float | None = None,
                   capture_fps: float | None = None, llm_model: str | None = None,
                   model: Path = DEFAULT_MODEL, progress: Callable[[str], None] = lambda s: None,
-                  pose_cache: Path | None = None) -> dict:
+                  pose_cache: Path | None = None, pose_out: Path | None = None) -> dict:
+    """pose_out, if given, receives the tracked pose (.npz) for playback."""
     out_dir.mkdir(parents=True, exist_ok=True)
     if pose_cache and pose_cache.exists():
         progress("Loading saved body tracking")
@@ -159,6 +160,8 @@ def analyze_video(video: Path, out_dir: Path, speed_ms: float | None = None, hei
         if pose_cache:
             pose_cache.parent.mkdir(parents=True, exist_ok=True)
             pose.save(pose_cache)
+    if pose_out:
+        pose.save(pose_out)
     progress("Finding landings and measuring them")
     findings, side = build_findings(pose, speed_ms, height_cm, llm_model=None)
     if side is not None and side.steps:

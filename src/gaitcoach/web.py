@@ -22,7 +22,10 @@ REPO = Path(__file__).resolve().parents[2]
 JOBS_DIR = REPO / "out" / "web"
 CLIPS_DIR = REPO / "data" / "clips"
 CACHE_DIR = REPO / "data" / "cache"
+APP_DIR = Path(__file__).resolve().parent / "webui" / "app"   # the React build (frontend/), if built
 MAX_UPLOAD = 600 * 1024 * 1024
+_ASSET_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml",
+                ".png": "image/png", ".woff2": "font/woff2", ".map": "application/json"}
 _VIDEO_EXT = {".mp4", ".mov", ".m4v", ".avi", ".webm", ".mkv"}
 # A single path component that cannot be "." or ".." or a hidden file.
 _SAFE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
@@ -58,7 +61,7 @@ def _run(job_id: str, video: Path, params: dict, pose_cache: Path | None):
             _jobs[job_id]["stage"] = msg
     try:
         findings = analyze_video(video, JOBS_DIR / job_id, llm_model=_llm, progress=progress,
-                                 pose_cache=pose_cache, **params)
+                                 pose_cache=pose_cache, pose_out=JOBS_DIR / job_id / "pose.npz", **params)
         (JOBS_DIR / job_id / "findings.json").write_text(json.dumps(findings, indent=1))
         with _lock:
             _jobs[job_id].update(status="done", findings=findings)
@@ -82,6 +85,33 @@ def _saved_job(job_id: str) -> dict:
     except ValueError:                                            # cut off mid-write
         return {}
     return {"status": "done", "video": findings.get("video"), "findings": findings}
+
+
+def pose_json(pose, findings: dict) -> dict:
+    """The tracked pose for playback: per frame, per landmark [x px, y px, z (MediaPipe relative depth), visibility],
+    or null where the landmark was not tracked; plus the landings the analysis found."""
+    import numpy as np
+    from .pose import LM
+
+    names = list(LM)
+    frames = []
+    for t in range(pose.n_frames):
+        row = []
+        for n in names:
+            i = LM[n]
+            x, y = pose.xy[t, i]
+            if not (np.isfinite(x) and np.isfinite(y)):
+                row.append(None)
+                continue
+            z = pose.z[t, i]
+            row.append([round(float(x), 1), round(float(y), 1), round(float(z), 4) if np.isfinite(z) else 0.0,
+                        round(float(pose.vis[t, i]), 2)])
+        frames.append(row)
+    summary = findings.get("summary") or {}
+    return {"fps": float(pose.fps), "width": int(pose.width), "height": int(pose.height), "names": names,
+            "frames": frames, "facing": summary.get("facing"), "leg_px": summary.get("leg_px"),
+            "contacts": [{"t": s["t_contact"], "side": s["side"], "index": s["index"], "reach_ic": s["reach_ic"]}
+                         for s in findings.get("steps") or []]}
 
 
 def _submit(video: Path, params: dict, job_id: str, pose_cache: Path | None = None) -> str:
@@ -115,9 +145,27 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
         parts = [p for p in url.path.split("/") if p]
-        if not parts:
-            html = resources.files("gaitcoach").joinpath("webui/index.html").read_bytes()
+        classic = resources.files("gaitcoach").joinpath("webui/index.html")
+        if not parts:                       # the React app when it has been built, else the classic page
+            app = APP_DIR / "index.html"
+            html = app.read_bytes() if app.is_file() else classic.read_bytes()
             return self._send(200, html, "text/html; charset=utf-8")
+        if parts == ["classic"]:
+            return self._send(200, classic.read_bytes(), "text/html; charset=utf-8")
+        if len(parts) == 2 and parts[0] == "assets":
+            f = _inside(APP_DIR / "assets", parts[1])
+            if f is not None and f.is_file() and f.suffix in _ASSET_TYPES:
+                return self._send(200, f.read_bytes(), _ASSET_TYPES[f.suffix])
+            return self._json({"error": "not found"}, 404)
+        if len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] == "pose":
+            f = _inside(JOBS_DIR, parts[2], "pose.npz")
+            if f is None or not f.is_file():
+                return self._json({"error": "no body tracking was saved for this analysis"}, 404)
+            from .pose import PoseSeq
+            with _lock:
+                job = dict(_jobs.get(parts[2], {}))
+            findings = (job or _saved_job(parts[2])).get("findings") or {}
+            return self._json(pose_json(PoseSeq.load(f), findings))
         if parts == ["api", "samples"]:
             clips = sorted(p.name for p in CLIPS_DIR.glob("*") if p.suffix.lower() in _VIDEO_EXT) if CLIPS_DIR.exists() else []
             return self._json({"samples": clips, "llm": getattr(_llm, "label", _llm),

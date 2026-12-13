@@ -276,3 +276,92 @@ def test_finished_job_is_still_served_after_a_restart(site):
 def test_unknown_or_unsafe_job_ids_stay_404_after_a_restart(site, job):
     r = request("GET", f"/api/jobs/{job}")
     assert r.status == 404 and r.json() == {}
+
+
+# ---------------------------------------------------------------- pose playback and the built front end
+
+def _done_sample_job() -> str:
+    job = request("POST", "/api/analyze_sample?clip=demo_s123.mov&speed=3.0").json()["job"]
+    wait_for_jobs()
+    return job
+
+
+def test_pose_endpoint_returns_frames(site):
+    import numpy as np
+    from gaitcoach.pose import LM, PoseSeq
+
+    job = _done_sample_job()
+    assert (web.JOBS_DIR / job / "pose.npz").is_file()
+    r = request("GET", f"/api/jobs/{job}/pose")
+    assert r.status == 200 and r.headers["content-type"] == "application/json"
+    p = r.json()
+    ref = PoseSeq.load(site / "cache" / "s123.npz")
+    assert (p["fps"], p["width"], p["height"]) == (ref.fps, ref.width, ref.height)
+    assert p["names"] == list(LM)
+    assert len(p["frames"]) == ref.n_frames and all(len(fr) == len(LM) for fr in p["frames"])
+    i, k = LM["l_ankle"], list(LM).index("l_ankle")
+    n = next(t for t in range(ref.n_frames) if np.isfinite(ref.xy[t, i]).all())
+    x, y, _z, v = p["frames"][n][k]
+    assert x == pytest.approx(ref.xy[n, i, 0], abs=0.06) and y == pytest.approx(ref.xy[n, i, 1], abs=0.06)
+    assert 0 <= v <= 1
+    f = request("GET", f"/api/jobs/{job}").json()["findings"]
+    assert p["facing"] == f["summary"]["facing"] and p["leg_px"] == pytest.approx(f["summary"]["leg_px"])
+    assert [c["t"] for c in p["contacts"]] == pytest.approx([s["t_contact"] for s in f["steps"]])
+    assert {"t", "side", "index", "reach_ic"} <= set(p["contacts"][0])
+    assert str(site) not in r.body.decode()                     # no server paths
+
+
+def test_pose_json_marks_untracked_landmarks_as_null():
+    import numpy as np
+    pose = make_runner(gait="treadmill")[0]
+    pose.xy[3, :, :] = np.nan
+    p = web.pose_json(pose, {})
+    assert p["frames"][3] == [None] * len(p["names"])
+    assert p["contacts"] == [] and p["facing"] is None
+    json.dumps(p, allow_nan=False)
+
+
+def test_pose_endpoint_404_without_pose(site):
+    job = _done_sample_job()
+    (web.JOBS_DIR / job / "pose.npz").unlink()
+    r = request("GET", f"/api/jobs/{job}/pose")
+    assert r.status == 404 and "no body tracking" in r.json()["error"]
+    for bad in ("doesnotexist", "..", ".hidden"):
+        assert request("GET", f"/api/jobs/{bad}/pose").status == 404
+
+
+@pytest.fixture
+def built_app(tmp_path, monkeypatch):
+    app = tmp_path / "app"
+    (app / "assets").mkdir(parents=True)
+    (app / "index.html").write_text("<!doctype html><html><body><div id=\"root\"></div>"
+                                    "<script type=module src=\"/assets/index-abc.js\"></script></body></html>")
+    (app / "assets" / "index-abc.js").write_text("console.log('app')")
+    (app / "assets" / "index-abc.css").write_text("body{}")
+    monkeypatch.setattr(web, "APP_DIR", app)
+    return app
+
+
+def test_root_serves_built_app(site, built_app):
+    r = request("GET", "/")
+    assert r.status == 200 and b'id="root"' in r.body and r.headers["content-type"].startswith("text/html")
+    js = request("GET", "/assets/index-abc.js")
+    assert js.status == 200 and js.headers["content-type"].startswith("text/javascript") and b"console.log" in js.body
+    css = request("GET", "/assets/index-abc.css")
+    assert css.status == 200 and css.headers["content-type"].startswith("text/css")
+    classic = request("GET", "/classic")
+    assert classic.status == 200 and b'id="root"' not in classic.body and b"<html" in classic.body.lower()
+
+
+def test_root_falls_back_to_classic(site, tmp_path, monkeypatch):
+    monkeypatch.setattr(web, "APP_DIR", tmp_path / "not-built")
+    r = request("GET", "/")
+    assert r.status == 200 and r.body == request("GET", "/classic").body
+    assert request("GET", "/assets/index-abc.js").status == 404
+
+
+@pytest.mark.parametrize("path", ["/assets/../index.html", "/assets/%2e%2e/index.html", "/assets/.hidden",
+                                  "/assets/index.html", "/assets/nope.js", "/assets/x/y.js"])
+def test_assets_are_path_safe(site, built_app, path):
+    (built_app / "assets" / ".hidden").write_text("secret")
+    assert request("GET", path).status == 404

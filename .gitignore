@@ -11,3 +11,7 @@ __pycache__/
 .pytest_cache/
 .DS_Store
 .claude/
+
+# Front end: dependencies and the build (frontend/ builds into the package; whether to commit it is open)
+/frontend/node_modules/
+/src/gaitcoach/webui/app/
