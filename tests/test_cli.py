@@ -174,3 +174,18 @@ def web_ranges():
     assert None not in lo.values() and None not in hi.values() and set(out.values()) == {None}
     return ((lo["speed_ms"], hi["speed_ms"]), (lo["height_cm"], hi["height_cm"]),
             (lo["capture_fps"], hi["capture_fps"]))
+
+
+def test_main_reports_unusable_input_in_one_line_and_carries_on(tmp_path, monkeypatch, capsys):
+    from gaitcoach.pose import InputError
+
+    def fake(video, model, capture_fps=None):
+        if Path(video).name == "bad.mov":
+            raise InputError("this file could not be read as a video")
+        return make_runner(gait="treadmill", source=str(video))[0]
+    monkeypatch.setattr(pipeline, "extract", fake)
+    rc = cli.main(["analyze", str(tmp_path / "bad.mov"), str(tmp_path / "good.mov"), "--out", str(tmp_path / "o")])
+    assert rc == 1
+    err = capsys.readouterr().err
+    assert "bad.mov: this file could not be read as a video" in err and "Traceback" not in err
+    assert (tmp_path / "o" / "good" / "report.md").is_file()

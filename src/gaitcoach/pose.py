@@ -148,6 +148,10 @@ def locate_runner(samples: list[list[tuple]], width: int, height: int, pad: floa
     return box, best["hip"], best["span"]
 
 
+class InputError(ValueError):
+    """A problem with the clip or the setup that one plain sentence explains (shown as is to the user)."""
+
+
 def extract(video: Path, model: Path, capture_fps: float | None = None) -> PoseSeq:
     """Run MediaPipe PoseLandmarker over a video in two passes.
 
@@ -164,12 +168,17 @@ def extract(video: Path, model: Path, capture_fps: float | None = None) -> PoseS
     import mediapipe as mp
     from mediapipe.tasks.python import BaseOptions, vision
 
+    # Messages name no paths: the web app shows them as they are.
+    if not Path(model).is_file():
+        raise InputError(f"pose model not found at {model}; download it as shown in the README (\"From a video\")")
+    if not Path(video).is_file():
+        raise InputError("no such file")
     cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():
-        raise FileNotFoundError(f"cannot open video: {video}")
+        raise InputError("this file could not be read as a video")
     container_fps = cap.get(cv2.CAP_PROP_FPS) or 0.0
     if container_fps <= 0:
-        raise ValueError(f"video reports no frame rate: {video}")
+        raise InputError("the video reports no frame rate")
     width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
@@ -202,10 +211,10 @@ def extract(video: Path, model: Path, capture_fps: float | None = None) -> PoseS
             i += 1
     n_total = i
     if n_total == 0:
-        raise ValueError(f"video has no frames: {video}")
+        raise InputError("the video has no frames")
     located = locate_runner(samples, width, height)
     if located is None:
-        raise ValueError(f"no runner found in {video}: nobody with moving legs was detected")
+        raise InputError("no runner was found: nobody with moving legs was detected")
     (bx0, by0, bx1, by1), home_hip, home_span = located
 
     # Pass 2: track the runner inside their region.

@@ -247,3 +247,15 @@ def test_job_ids_are_unique(site):
     wait_for_jobs()
     assert len(ids) == 5
     assert all(request("GET", f"/api/jobs/{i}").json()["status"] == "done" for i in ids)
+
+
+def test_input_problem_is_reported_in_plain_words(site, monkeypatch):
+    from gaitcoach.pose import InputError
+
+    def unreadable(*a, **k):
+        raise InputError("this file could not be read as a video")
+    monkeypatch.setattr(pipeline, "extract", unreadable)
+    job = request("POST", "/api/analyze?name=a.mov", body=b"abc").json()["job"]
+    wait_for_jobs()
+    body = request("GET", f"/api/jobs/{job}").json()
+    assert body["status"] == "error" and body["error"] == "This file could not be read as a video."

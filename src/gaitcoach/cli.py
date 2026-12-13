@@ -155,22 +155,32 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     from .pipeline import analyze_video
+    from .pose import InputError
+    rc = 0
     for video in args.videos:
         out_dir = args.out / video.stem
         # MediaPipe writes a great deal to stderr at the C level; silence it during extraction.
         saved = os.dup(2)
         devnull = os.open(os.devnull, os.O_WRONLY)
         os.dup2(devnull, 2)
+        problem = None
         try:
             f = analyze_video(video, out_dir, args.speed, args.height, args.capture_fps, args.llm,
                               progress=lambda m: print(f"[{video.name}] {m}", flush=True))
+        except InputError as e:
+            problem = e                                           # reported once stderr is back
         finally:
             os.dup2(saved, 2)
+            os.close(saved)
             os.close(devnull)
+        if problem is not None:
+            print(f"gaitcoach: {video}: {problem}", file=sys.stderr, flush=True)
+            rc = 1
+            continue
         (out_dir / "findings.json").write_text(json.dumps(f, indent=1))
         (out_dir / "report.md").write_text(report_md(f))
         print(f"[{video.name}] {LEVEL_TEXT[f['verdict']['level']]}  ->  {out_dir}/report.md")
-    return 0
+    return rc
 
 
 if __name__ == "__main__":

@@ -51,6 +51,7 @@ def _num(q: dict, key: str, lo: float, hi: float) -> float | None:
 
 def _run(job_id: str, video: Path, params: dict, pose_cache: Path | None):
     from .pipeline import analyze_video
+    from .pose import InputError
 
     def progress(msg: str):
         with _lock:
@@ -61,6 +62,10 @@ def _run(job_id: str, video: Path, params: dict, pose_cache: Path | None):
         (JOBS_DIR / job_id / "findings.json").write_text(json.dumps(findings, indent=1))
         with _lock:
             _jobs[job_id].update(status="done", findings=findings)
+    except InputError as e:                                       # the clip or setup, not a bug
+        msg = str(e)
+        with _lock:
+            _jobs[job_id].update(status="error", error=msg[:1].upper() + msg[1:] + ".")
     except Exception as e:
         traceback.print_exc()
         with _lock:

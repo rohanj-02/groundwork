@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from gaitcoach.pose import LM, N_LANDMARKS, PoseSeq, _hip, _span, locate_runner
+from gaitcoach.pose import LM, N_LANDMARKS, InputError, PoseSeq, _hip, _span, extract, locate_runner
 from synth import empty_pose, make_runner
 
 
@@ -106,3 +106,28 @@ def test_hip_and_span_helpers():
     xy, _, _ = _person(100, 50, 80)
     assert np.allclose(_hip(xy), [100, 50])
     assert _span(xy) == pytest.approx(80.0)
+
+
+# ---------------------------------------------------------------- extract: input problems, before MediaPipe runs
+
+def test_extract_names_a_missing_model(tmp_path):
+    video = tmp_path / "clip.mov"
+    video.write_bytes(b"x")
+    with pytest.raises(InputError, match="pose model not found.*README"):
+        extract(video, tmp_path / "missing.task")
+
+
+def test_extract_says_when_the_video_does_not_exist(tmp_path):
+    model = tmp_path / "pose.task"
+    model.write_bytes(b"x")
+    with pytest.raises(InputError, match="no such file"):
+        extract(tmp_path / "nope.mov", model)
+
+
+def test_extract_says_when_a_file_is_not_a_readable_video(tmp_path):
+    model, video = tmp_path / "pose.task", tmp_path / "notes.mov"
+    model.write_bytes(b"x")
+    video.write_text("not a video")
+    with pytest.raises(InputError, match="could not be read as a video") as e:
+        extract(video, model)
+    assert str(tmp_path) not in str(e.value)          # the web app shows this text; no server paths in it
