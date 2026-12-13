@@ -259,3 +259,20 @@ def test_input_problem_is_reported_in_plain_words(site, monkeypatch):
     wait_for_jobs()
     body = request("GET", f"/api/jobs/{job}").json()
     assert body["status"] == "error" and body["error"] == "This file could not be read as a video."
+
+
+def test_finished_job_is_still_served_after_a_restart(site):
+    """The page keeps #job=<id> in its address; after the server restarts, a finished report must still load."""
+    job = request("POST", "/api/analyze_sample?clip=demo_s123.mov&speed=3").json()["job"]
+    wait_for_jobs()
+    before = request("GET", f"/api/jobs/{job}").json()
+    web._jobs.clear()                                       # what a restart leaves
+    r = request("GET", f"/api/jobs/{job}")
+    assert r.status == 200
+    assert r.json()["status"] == "done" and r.json()["findings"] == before["findings"]
+
+
+@pytest.mark.parametrize("job", ["..", ".hidden", "doesnotexist"])
+def test_unknown_or_unsafe_job_ids_stay_404_after_a_restart(site, job):
+    r = request("GET", f"/api/jobs/{job}")
+    assert r.status == 404 and r.json() == {}

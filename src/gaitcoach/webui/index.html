@@ -209,7 +209,9 @@ function fail(msg){show('report');$('report').replaceChildren(h('div',{class:'ve
 async function start(url,body){$('formerr').hidden=true;$('go').disabled=true;show('busy');$('busymsg').textContent=body?'Uploading':'Starting';
   try{const r=await fetch(url,{method:'POST',body});const j=await r.json();if(!r.ok)return fail(j.error||'The server refused the request.');history.replaceState(null,'','#job='+j.job);poll(j.job);}
   catch(e){fail('Could not reach the gaitcoach server.');}}
-async function poll(id){try{const j=await(await fetch('/api/jobs/'+id)).json();
+async function poll(id){try{const r=await fetch('/api/jobs/'+id);
+  if(r.status===404){history.replaceState(null,'',location.pathname);return fail('This analysis is no longer available: the server may have been restarted before it finished. Run it again.');}
+  const j=await r.json();
   if(j.status==='done'){render(j.findings,id);$('go').disabled=!file;return;}
   if(j.status==='error')return fail(j.error);
   $('busymsg').textContent=j.stage||'Working';setTimeout(()=>poll(id),700);}catch(e){fail('Lost contact with the gaitcoach server.');}}

@@ -72,6 +72,18 @@ def _run(job_id: str, video: Path, params: dict, pose_cache: Path | None):
             _jobs[job_id].update(status="error", error=f"{type(e).__name__}: {e}")
 
 
+def _saved_job(job_id: str) -> dict:
+    """A job finished by an earlier run of the server: its findings.json is still on disk."""
+    f = _inside(JOBS_DIR, job_id, "findings.json")
+    if f is None or not f.is_file():
+        return {}
+    try:
+        findings = json.loads(f.read_text())
+    except ValueError:                                            # cut off mid-write
+        return {}
+    return {"status": "done", "video": findings.get("video"), "findings": findings}
+
+
 def _submit(video: Path, params: dict, job_id: str, pose_cache: Path | None = None) -> str:
     with _lock:
         _jobs[job_id] = {"status": "running", "stage": "Waiting to start", "video": video.name}
@@ -112,6 +124,7 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) == 3 and parts[:2] == ["api", "jobs"]:
             with _lock:
                 job = dict(_jobs.get(parts[2], {}))
+            job = job or _saved_job(parts[2])
             return self._json(job, 200 if job else 404)
         if len(parts) == 3 and parts[0] == "jobs" and parts[2].endswith(".jpg"):
             f = _inside(JOBS_DIR, parts[1], parts[2])
