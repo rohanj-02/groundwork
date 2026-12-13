@@ -14,6 +14,9 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+# Only for the scripts that rebuild the reference tables or validate against the research datasets
+# (scripts/build_reference_ric.py needs inflate64; src/gaitcoach/riglet.py needs c3d and openpyxl).
+datasets = ["inflate64>=1.0", "c3d>=0.6", "openpyxl>=3.1"]
 
 [project.scripts]
 gaitcoach = "gaitcoach.cli:main"
