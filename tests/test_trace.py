@@ -406,3 +406,36 @@ def test_the_template_traces_across_synthetic_runners(facing, rule):
         if errs:
             bad.append((reach, fps, sp, h, errs))
     assert bad == []
+
+
+# ---------------------------------------------------------------- spelling variants (cycle 2, finding 2)
+
+SPELLINGS = [
+    ("not_detected", "Your foot position points to over-striding.", ["reach"]),
+    ("not_detected", "Your foot landing shows clear over-striding in this clip.", ["reach"]),
+    ("not_detected", "Your stride shows over-striding.", ["stride"]),
+    ("not_detected", "This clip shows over striding.", ["verdict"]),
+    ("not_detected", "This clip shows Over‑striding.", ["verdict"]),       # non-breaking hyphen
+    ("not_detected", "This clip shows over–striding.", ["verdict"]),       # en dash
+    ("not_detected", "This clip shows over​striding.", ["verdict"]),       # zero-width space
+    ("not_detected", "Your foot landing shows clear оverstriding.", ["reach"]),   # Cyrillic o
+    ("likely", "Your foot landing shows you are over-striding.", ["reach"]),
+    ("likely", "You are over-striding in this clip.", ["verdict"]),
+    ("possible", "Over-striding is very likely in this clip.", ["verdict"]),
+]
+LEVEL_SCENARIO = {"not_detected": "clean", "likely": "overstride_entered", "possible": "overstride_estimated"}
+
+
+@pytest.mark.parametrize("level, text, facts", SPELLINGS)
+def test_spelling_variants_of_overstriding_are_checked_like_the_word(level, text, facts, rule):
+    f = findings_for(LEVEL_SCENARIO[level])
+    assert f["verdict"]["level"] == level
+    errs = fb.trace(_verdict_reply(f, rule, text, facts=facts), f, rule)
+    why = ("contradicts the verdict", "as certain", "overstates", "drops the hedge", "but does not cite verdict",
+           "cannot read")
+    assert any(w in e for e in errs for w in why), errs
+
+
+def test_a_spelling_variant_of_a_faithful_sentence_still_passes(rule):
+    f = findings_for("clean")
+    assert fb.trace(_verdict_reply(f, rule, "No over-striding was detected in this clip."), f, rule) == []

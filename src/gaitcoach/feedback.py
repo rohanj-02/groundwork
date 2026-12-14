@@ -604,6 +604,32 @@ def _words_to_digits(text: str) -> str:
     return _NUMWORD.sub(conv, text)
 
 
+# ---- spelling: every rule below runs on normalised text, so a variant spelling cannot step round a pattern
+
+_INVISIBLE = re.compile("[\u00ad\u200b-\u200f\u2060-\u2064\ufeff]")            # soft hyphen, zero-width
+_ODD_SPACE = re.compile("[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]")
+_PLAIN = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201b": "'", "\u2032": "'", "\u201c": '"', "\u201d": '"',
+                        "\u2010": "-", "\u2011": "-", "\u2012": "-"})
+_OVER_STRIDE = re.compile(r"\bover[\s\-\u2013\u2014]*strid", re.I)
+
+
+def _normalise(text: str) -> str:
+    """The text as the rules read it: invisible characters dropped, odd spaces and curly quotes made plain, a
+    hyphen between letters read as a space ("step-rate" is "step rate"), and "over-striding", "over striding" or
+    "over–stride" read as "overstriding". The rules then see one spelling of each word."""
+    text = _INVISIBLE.sub("", text)
+    text = _ODD_SPACE.sub(" ", text).translate(_PLAIN)
+    text = re.sub(r"(?<=[A-Za-z])-(?=[A-Za-z])", " ", text)
+    return _OVER_STRIDE.sub("overstrid", text)
+
+
+def _unreadable_words(text: str) -> list[str]:
+    """Words holding a letter outside plain ASCII ("оverstriding" with a Cyrillic o): the rules match ASCII words,
+    so a look-alike letter would hide a word from them. The engine's own text is ASCII."""
+    return [w for w in re.findall(r"\S+", text)
+            if any(ord(ch) > 127 and unicodedata.category(ch)[0] in "LM" for ch in w)]
+
+
 # unit name -> regex matched right after a number; "strict" units must match a value of that kind
 _UNIT_RE = [
     ("percentile", r"(?:st|nd|rd|th)?\s*(?:(?:-|–|to|and)\s*\d+(?:st|nd|rd|th)?\s*)?(?:percentile|centile)"),
@@ -883,6 +909,9 @@ def validate(reply: dict, findings: dict, rule: dict) -> list[str]:
     errs = []
     if len(summary) > SUMMARY_MAX_CHARS:
         errs.append("summary too long")
+    for word in _unreadable_words(_normalise(summary)):
+        errs.append(f"uses characters the checker cannot read: {word}")
+    summary = _normalise(summary)
     level = findings["verdict"]["level"]
     adv = findings.get("advice") or advice(findings, rule)
     known = {c["id"]: c for c in rule["cues"]}
@@ -1104,6 +1133,7 @@ def _states(text: str, fid: str, fact: dict) -> bool:
 
 
 def _trace_sentence(n: int, text: str, ids: list[str], facts: dict) -> list[str]:
+    text = _normalise(text)
     if not ids:
         return [f"sentence {n} cites no facts"]
     errs = []
@@ -1161,15 +1191,16 @@ def auto_trace(text: str, findings: dict, rule: dict) -> list[dict]:
     facts = fact_table({**findings, "advice": findings.get("advice") or advice(findings, rule)}, rule)
     out = []
     for sent in _sentences(text):
-        ids = [fid for fid, fc in facts.items() if fid in TOPIC and TOPIC[fid].search(sent)]
-        for num, unit in _numbers_with_units(sent):
+        read = _normalise(sent)                                   # matched as trace() will read it
+        ids = [fid for fid, fc in facts.items() if fid in TOPIC and TOPIC[fid].search(read)]
+        for num, unit in _numbers_with_units(read):
             key = unit if unit in STRICT_UNITS else "any"
             if not _is_grounded(num, [x for i in ids for x in facts[i]["values"].get(key, [])]):
                 owner = next((fid for fid, fc in facts.items() if _is_grounded(num, fc["values"].get(key, []))), None)
                 if owner:
                     ids.append(owner)
-        if not ids or not any(_states(sent, i, facts[i]) for i in ids):
-            best = max(facts, key=lambda fid: len(_content(sent) & _content(facts[fid]["about"])))
+        if not ids or not any(_states(read, i, facts[i]) for i in ids):
+            best = max(facts, key=lambda fid: len(_content(read) & _content(facts[fid]["about"])))
             ids.append(best)
         out.append({"text": sent, "facts": list(dict.fromkeys(ids))})
     return out

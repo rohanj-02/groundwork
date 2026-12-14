@@ -27,6 +27,13 @@ Only facts the clip has are offered. For example, a refused clip has no `reach` 
 The model must reply with `{"sentences": [{"text", "facts": [ids]}], "cue_ids": [...]}`. The reply is rejected if
 any of these fails.
 
+**Before any rule runs**, each sentence is normalised, so a spelling variant cannot step round a pattern:
+- invisible characters (zero-width spaces, soft hyphens) are dropped; odd spaces and curly quotes become plain ones;
+- a hyphen between letters reads as a space ("step-rate" is "step rate", "high-confidence" is "high confidence");
+- "over-striding", "over striding" and "over–stride" read as "overstriding";
+- a word with a letter outside plain ASCII (a look-alike Cyrillic "о", say) rejects the reply. The engine's own text
+  is ASCII.
+
 **Per sentence (`trace`):**
 1. It cites at least one fact, and every id it cites exists for this clip.
 2. **Numbers:** every number in it, whether written as digits or words, equals a value of a cited fact, at the
