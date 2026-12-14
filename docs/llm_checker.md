@@ -171,7 +171,8 @@ not "25o"). The engine's own text is ASCII.
      number that do (a borderline sign may count either way). The count is read from any quantifier before "sign" or
      "signs", with an article, a possessive, "two" and one other word between: "both of your signs", "the two
      signs", "each sign", "2 signs", "all of the signs", "neither of your signs", "no clear signs", "not one sign",
-     "only one of the two signs". A verb of finding attached to the count says how many stand out: "both signs were
+     "only one of the two signs", and "both signs of (possible) overstriding" where it is the subject of the phrase
+     right after it. A verb of finding attached to the count says how many stand out: "both signs were
      found", "neither sign was detected", "your running shows both signs", unless a direction phrase follows it
      ("both signs were found to be within the usual range" claims usual). A count of one, citing one sign, checks
      that sign: "only one of the two signs stands out" citing the shin is rejected where the foot is the one. A count
@@ -237,7 +238,7 @@ metrics; unverifiable wording is rejected and replaced by a template".
 
 ## Tests
 
-- `tests/test_trace.py` has 687 tests:
+- `tests/test_trace.py` has 689 tests:
   - the engine's own template sentences trace in every scenario, and in 600 combinations: the four sample clips at
     13 speeds and 6 heights, and 288 synthetic runners across reach, frame rate, speed, height and facing (so the
     checker does not reject the truth);
@@ -292,6 +293,7 @@ metrics; unverifiable wording is rejected and replaced by a template".
     - the cited sign beside a count, an apposition or another measurement;
     - confidence levels in any form ("highest", "strong", "on the higher side");
     - "could not be determined" about the speed or knee passing; "found to be within the usual range" passing;
+    - a seeded fuzz of 600 random replies built from the words the rules key on: the checker never raises;
   - malformed replies are rejected;
   - a refused clip cannot gain a measurement.
 - `tests/test_engine_sentences.py` (slow, 25-40 s) restates every sentence of every fact's text, 8,200 of them:
