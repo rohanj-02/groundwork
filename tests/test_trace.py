@@ -59,6 +59,16 @@ def test_the_templates_own_sentences_trace(name, rule):
     assert fb.trace(reply, f, rule) == []
 
 
+@pytest.mark.parametrize("clip", ["s003", "s004", "s005", "s006"])
+@pytest.mark.parametrize("kw", [{}, {"speed_ms": 3.0}, {"speed_ms": 3.0, "height_cm": 175.0}])
+def test_the_templates_own_sentences_trace_on_the_sample_clips(clip, kw, rule):
+    from conftest import FIXTURE_POSE
+    from gaitcoach.pose import PoseSeq
+    f, _ = build_findings(PoseSeq.load(FIXTURE_POSE / f"{clip}.npz"), **kw)
+    t = fb.template(f, rule)
+    assert fb.trace({"sentences": fb.auto_trace(t["summary"], f, rule), "cue_ids": t["cue_ids"]}, f, rule) == []
+
+
 def test_a_faithful_hand_written_reply_traces(possible, rule):
     reply = _reply(
         ("Your foot landed further ahead of your hips than most reference runners, at 0.36 leg lengths "
@@ -284,3 +294,47 @@ def test_the_global_check_does_not_take_the_mirror_as_a_percentile(s003, rule):
     mirror = round(100 - shin["percentile"])
     assert not fb._is_grounded(str(mirror), sets["percentile"])
     assert fb._is_grounded(str(mirror), sets["percent"])
+
+
+# ---------------------------------------------------------------- units and multiples (finding 4)
+
+def _steps(f):
+    return f["summary"]["steps"]
+
+
+@pytest.mark.parametrize("text, facts, why", [
+    ("Your foot lands two times as far ahead as most runners, so overstriding is possible.", ["reach", "verdict"],
+     "unverifiable quantity"),
+    ("Your foot lands 2 times as far ahead as most runners, so overstriding is possible.", ["reach", "verdict"],
+     "unverifiable quantity"),
+    ("Your foot lands 1.5x as far ahead as most runners, so overstriding is possible.", ["reach", "verdict"],
+     "unverifiable quantity"),
+    # a leg-length value restated in another unit
+    ("Your foot landed {reach:.2f} seconds ahead of your hips.", ["reach"], "number"),
+    # the landing count restated as a duration
+    ("Your foot reached ahead of your hips for {steps} milliseconds.", ["reach"], "number"),
+    ("Your foot reached ahead of your hips over {steps} frames.", ["reach"], "number"),
+    # a numeric character that is not a digit
+    ("Your foot landed about ½ a leg length ahead of your hips.", ["reach"], "number"),
+    # the verdict's one and two are counts of signs, not a ratio of runners
+    ("Overstriding is possible, as it is for 1 in 2 runners.", ["verdict"], "number"),
+])
+def test_numbers_in_other_units_and_multiples_are_rejected(text, facts, why, possible, rule):
+    reach = {e["id"]: e for e in possible["advice"]["evidence"]}["reach_ic"]["value"]
+    text = text.format(reach=reach, steps=_steps(possible))
+    errs = fb.trace(_reply(*BASE, (text, facts), f=possible, rule=rule), possible, rule)
+    assert any(why in e for e in errs), errs
+
+
+@pytest.mark.parametrize("text, facts", [
+    ("Only one of the two signs stands out, so overstriding is possible rather than likely.", ["verdict"]),
+    ("One clear sign makes overstriding possible in this one clip.", ["verdict"]),
+    ("Your foot position was measured over {steps} landings.", ["reach"]),
+])
+def test_counts_said_as_counts_still_trace(text, facts, possible, rule):
+    text = text.format(steps=_steps(possible))
+    assert fb.trace(_reply(*BASE, (text, facts), f=possible, rule=rule), possible, rule) == []
+
+
+def test_every_recognised_unit_is_strict():
+    assert {name for name, _ in fb._UNIT_RE} == fb.STRICT_UNITS

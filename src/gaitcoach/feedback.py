@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 
 from . import quality
 
@@ -626,15 +627,21 @@ _UNIT_RE = [
     ("seconds", r"\s*(?:s|secs?|seconds?)\b"),
     ("pixels", r"\s*(?:px|pixels?)\b"),
     ("years", r"\s*(?:years?|yrs?)\b"),
+    ("signs", r"\s*(?:(?:out\s+)?of\s+(?:the\s+|these\s+|those\s+)?(?:\d+\s+)?)?(?:[a-z]+\s+)?signs?\b"),
 ]
-STRICT_UNITS = {"percentile", "percent", "spm", "degrees", "ll_per_s", "ll", "speed_ms", "kmh", "mph", "cm", "mm",
-                "m", "inch", "feet", "kg", "years"}
+# Every recognised unit is strict: a number written with it must match a value of that kind ("0.36 seconds" is not
+# a leg-length value, "27 milliseconds" is not a landing count). Only a number with no unit may match any value.
+STRICT_UNITS = {name for name, _ in _UNIT_RE}
+# Kinds whose values count only when said in that unit: the verdict's "one of the two signs" makes 1 and 2 numbers
+# of signs, not numbers a unitless "1 in 2 runners" may use.
+COUNT_ONLY = {"signs"}
 # "0.36", "36" and ".36"; not the inner parts of "1.2.3" or a digit glued to a word ("s003")
 _NUM = re.compile(r"(?<![\w.])(\d*\.\d+|\d+(?:\.\d+)?)")
 
 
 def _unread_numbers(text: str) -> list[str]:
-    """Words holding a digit that _numbers_with_units does not read, such as "hips.62" or "v2".
+    """Words holding a digit that _numbers_with_units does not read, such as "hips.62" or "v2", or a numeric
+    character that is not a digit ("½", "²", "Ⅻ").
 
     A reply may not carry a number the checker cannot check, so these are rejected rather than skipped."""
     text = _words_to_digits(text)
@@ -643,7 +650,8 @@ def _unread_numbers(text: str) -> list[str]:
         read.update(range(m.start(1), m.end(1)))
     out = []
     for m in re.finditer(r"\S+", text):
-        if any(ch.isdecimal() and m.start() + i not in read for i, ch in enumerate(m.group(0))):
+        if any((ch.isdecimal() and m.start() + i not in read) or unicodedata.category(ch) in ("No", "Nl")
+               for i, ch in enumerate(m.group(0))):
             out.append(m.group(0))
     return out
 
@@ -711,6 +719,16 @@ def grounded_values(findings: dict, rule: dict | None = None) -> dict[str, list[
             if u in sets:
                 sets[u].append(float(n))
     sets["any"] = every + [1.0, 2.0]               # "one clip", "one of the two signs"
+    counts = adv.get("counts") or {}
+    sets["signs"] += [1.0, 2.0] + [float(counts[k]) for k in ("signs", "signs_standing_out")
+                                   if isinstance(counts.get(k), (int, float))]
+    # a number the engine's own sentences give with a unit ("27 landings were measured", "filmed at 60 frames per
+    # second") may be restated in that unit
+    if adv.get("headline") and v.get("level"):
+        for fc in fact_table({**findings, "advice": adv}, rule).values():
+            for n, u in _numbers_with_units(fc["about"]):
+                if u in sets:
+                    sets[u].append(float(n))
     # percentiles and percentages
     pct = [float(p) for p in (10, 25, 50, 75, 90)]
     for s in v.get("signs", []) + v.get("supporting", []):
@@ -807,7 +825,9 @@ BENEFIT = re.compile(r"\b(?:reduc|lower|less|decreas|cut)\w*\b[^.]{0,40}\b(?:loa
 CADENCE_FAULT = re.compile(r"\b(?:cadence|step rate|steps per minute|stride rate|spm)\b[^.]{0,50}\b(?:too (?:low|slow|"
                            r"high|fast)|ideal|optimal|correct|right|wrong|target|aim|should|needs?\b|must)|\b(?:low|slow|"
                            r"poor|bad|insufficient|short) (?:cadence|step rate)\b", re.I)
-QUANT_WORDS = re.compile(r"\b(?:twice|double[sd]?|triple[sd]?|quarter|halved?|(?:a|one|two) thirds?)\b", re.I)
+QUANT_WORDS = re.compile(r"\b(?:twice|double[sd]?|triple[sd]?|quarter|halved?|(?:a|one|two) thirds?)\b|"
+                         r"(?<![\w.])(?:\d*\.?\d+|one|two|three|four|five|six|seven|eight|nine|ten)[\s-]*"
+                         r"(?:times\b|fold\b|x\b|×)", re.I)
 NEGATION = re.compile(r"\b(?:no|not|nothing|neither|never|without|isn't|aren't|wasn't|weren't|doesn't|don't|didn't|"
                       r"can't|cannot|couldn't)\b", re.I)
 SOFT_NEG = re.compile(r"\b(?:not|isn't|doesn't|don't) (?:necessarily|certain|sure|definite|clear)", re.I)
@@ -1011,7 +1031,7 @@ def _fact(about: str, **values) -> dict:
         vals["percent"] = vals.get("percent", []) + vals["percentile"] + [100.0 - p for p in vals["percentile"]]
     if "m" in vals:
         vals["cm"] = vals.get("cm", []) + [100.0 * x for x in vals["m"]]
-    vals["any"] = [x for xs in vals.values() for x in xs]
+    vals["any"] = [x for k, xs in vals.items() if k not in COUNT_ONLY for x in xs]
     return {"about": " ".join(about.split()), "values": vals}
 
 
@@ -1023,7 +1043,7 @@ def fact_table(findings: dict, rule: dict) -> dict[str, dict]:
     level = v["level"]
     facts = {"verdict": _fact(f"Verdict: {level}. {adv['headline']}", percentile=[v.get("possible_percentile"),
                                                                                    v.get("likely_percentile")],
-                              any=[1, 2])}
+                              signs=[1, 2], any=[1])}             # "one of the two signs", "this one clip"
     signs = {s["id"]: s for s in v.get("signs", []) + v.get("supporting", [])}
     for e in adv.get("evidence", []):
         fid = EVIDENCE_FACT.get(e["id"], e["id"])

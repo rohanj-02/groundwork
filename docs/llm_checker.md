@@ -29,9 +29,13 @@ any of these fails.
 **Per sentence (`trace`):**
 1. It cites at least one fact, and every id it cites exists for this clip.
 2. **Numbers:** every number in it, whether written as digits or words, equals a value of a cited fact, at the
-   precision written and in the same unit. Units are percentile, percent, steps per minute, degrees, leg lengths,
-   leg lengths per second, m/s, km/h, m and cm. A number with no unit must still belong to a cited fact. So a number
-   taken from a fact the sentence does not cite is rejected, even if it appears elsewhere in the findings. A decimal
+   precision written and in the same unit. Every unit the checker recognises counts: percentile, percent, steps per
+   minute, degrees, leg lengths, leg lengths per second, m/s, km/h, mph, m, cm, mm, inches, feet, kg, years, frames
+   (per second), landings or steps, seconds, milliseconds, pixels and signs. So "0.36 seconds" does not match a
+   leg-length value, and "27 milliseconds" does not match a landing count. A number with no unit must still belong to
+   a cited fact. So a number taken from a fact the sentence does not cite is rejected, even if it appears elsewhere
+   in the findings. The verdict's "one of the two signs" makes 1 and 2 numbers of signs only, so they cannot be
+   reused as "1 in 2 runners". A decimal
    written without its leading zero (".36") is read like "0.36". A digit the checker cannot read as a number, such
    as one glued to a word or a full stop ("hips.62"), rejects the reply. A percentile must be a computed
    percentile (or one of the reference labels: 10th, 25th, 50th, 75th, 90th). Its mirror, 100 minus it, is accepted
@@ -51,7 +55,7 @@ any of these fails.
    citations.
 6. No diagnostic, injury, outcome or health terms; no claim that a change would reduce load or impact; no
    statement that step rate is too low, too high or a target; no advice beyond the chosen cues; no unverifiable
-   quantities ("twice", "a third").
+   quantities ("twice", "a third", "two times", "1.5x"); no numeric character that is not a digit ("½", "²").
 7. The verdict keeps its strength:
    - "likely" stays hedged;
    - "possible" is not stated as likely or certain;
