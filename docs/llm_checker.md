@@ -71,7 +71,16 @@ sees. The engine's own text is ASCII.
    statement that step rate is too low, too high or a target; no advice beyond the chosen cues; no unverifiable
    quantities ("twice", "half", "a third", "a couple of", "a dozen", "two times", "1.5x"); no numeric character that
    is not a digit ("½", "²"). Only the engine's own "middle half (of landings)" is exempt, and only that phrase.
-7. The verdict keeps its strength:
+7. The verdict keeps its strength, **in every sentence**, whatever words it uses, not only where it says
+   "overstriding":
+   - a stated verdict ("Verdict: likely.", "the verdict for this clip is possible") must be the computed one;
+   - the level words "likely", "unlikely", "probably" and "possible" are read in every sentence. On a "possible" clip,
+     "likely" is allowed only where it is set aside ("possible rather than likely", "possible, not likely"). On a
+     "likely" clip, "unlikely" and "not likely" contradict it;
+   - on a "not detected" or refused clip, no level word, and no hedge whose subject could be the verdict ("it may",
+     "there might", "perhaps"), may stand outside a governing statement. A sentence that cites the verdict, or names
+     it, may not go on to qualify it ("…, though there is some", "…, which your running shows"). A pronoun sentence
+     citing the verdict ("There is some, though.") is held to the same rules;
    - "likely" stays hedged;
    - "possible" is not stated as likely or certain;
    - "not detected" is not turned into overstriding. Every mention of overstriding must sit inside a negation that

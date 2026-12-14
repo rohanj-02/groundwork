@@ -817,3 +817,54 @@ def test_the_direction_check_is_linear_in_text_length():
     small, t_small = _timed(fb._direction_errors, "not usual, " * 3000, status, ["reach_ic"])
     big, t_big = _timed(fb._direction_errors, "not usual, " * 6000, status, ["reach_ic"])
     assert t_big < 1.0 and t_big < 4 * t_small + 0.05, (t_small, t_big)
+
+
+# ---------------------------------------------------------------- verdict wording in every sentence (cycle 3, finding 1)
+
+VERDICT_EVERYWHERE = [
+    ("overstride_estimated", "Verdict: likely.", ["verdict"]),
+    ("overstride_estimated", "The verdict for this clip is likely.", ["verdict"]),
+    ("overstride_estimated", "The verdict is likely rather than possible.", ["verdict"]),
+    ("overstride_estimated", "Overstriding is possible in this clip. In fact, it is very likely.", ["verdict"]),
+    ("overstride_estimated", "In fact, it is very likely.", ["verdict"]),
+    ("overstride_estimated", "Both signs make this very likely.", ["verdict"]),
+    ("overstride_estimated", "It is unlikely.", ["verdict"]),
+    ("clean", "Verdict: likely.", ["verdict"]),
+    ("clean", "Verdict: possible.", ["verdict"]),
+    ("clean", "The result is still possible, though.", ["verdict"]),
+    ("clean", "However, it is still possible.", ["verdict"]),
+    ("clean", "It is likely, though the engine did not flag it.", ["verdict"]),
+    ("clean", "No overstriding was detected. It may still be present, though.", ["verdict"]),
+    ("clean", "No overstriding was detected in this clip, but your foot landing looks like it.", ["verdict", "reach"]),
+    ("clean", "This check covers overstriding only, which your running clearly shows.", ["verdict"]),
+    ("clean", "No clear overstriding was detected, though there is some.", ["verdict"]),
+    ("clean", "There is some, though.", ["verdict"]),
+    ("front_view", "Verdict: likely.", ["verdict"]),
+    ("front_view", "It is likely, though.", ["verdict"]),
+    ("front_view", "It may be present.", ["verdict"]),
+    ("overstride_entered", "The verdict is not likely.", ["verdict"]),
+    ("overstride_entered", "It is unlikely.", ["verdict"]),
+    ("overstride_entered", "Verdict: possible.", ["verdict"]),
+]
+
+
+@pytest.mark.parametrize("scenario, text, facts", VERDICT_EVERYWHERE)
+def test_verdict_wording_is_checked_in_every_sentence(scenario, text, facts, rule):
+    f = findings_for(scenario)
+    errs = fb.trace(_in_context(f, rule, text, facts), f, rule)
+    why = ("contradicts the verdict", "could not be judged", "overstates", "states the verdict as")
+    assert any(w in e for e in errs for w in why), errs
+
+
+@pytest.mark.parametrize("scenario, text, facts", [
+    ("clean", "Verdict: not detected.", ["verdict"]),
+    ("front_view", "Verdict: inconclusive.", ["verdict"]),
+    ("front_view", "It was not possible to judge this clip.", ["verdict"]),
+    ("overstride_estimated", "Verdict: possible.", ["verdict"]),
+    ("overstride_estimated", "Overstriding is possible, not likely.", ["verdict"]),
+    ("overstride_entered", "Verdict: likely.", ["verdict"]),
+    ("overstride_entered", "It is likely in this clip.", ["verdict"]),
+])
+def test_a_verdict_stated_as_computed_passes(scenario, text, facts, rule):
+    f = findings_for(scenario)
+    assert fb.trace(_in_context(f, rule, text, facts), f, rule) == []

@@ -911,6 +911,84 @@ CLAIM_LEFT = re.compile(r"\b(?:may|might|could|possibl\w*|perhaps|maybe|likely|p
                         r"appear\w*|seems?|seemed|found|detected|present|evident|visible)\b", re.I)
 REVERSAL = re.compile(r"(?:\bnot|n't|\bnever)\s+(?:true|the\s+case|correct|accurate|right)\b|\buntrue\b|\bfalse\b",
                       re.I)
+
+# ---- the verdict's own words, checked in every sentence whatever else it says
+LEVEL_WORD = re.compile(r"\b(?:likely|unlikely|probabl\w*|improbabl\w*|possibl\w*)\b")
+# a hedge whose subject could be the verdict ("it may", "there might", "this could"); "could not" is inability
+HEDGE_SUBJECT = re.compile(r"\b(?:it|this|that|there|which|they|you|verdict|result|finding|pattern|outcome|overstrid\w*)"
+                           r"\b(?:\s+[\w']+){0,2}?\s+(?:may|might|could(?!\s+not\b))\b|\b(?:perhaps|maybe)\b")
+# "could not be judged", "it was not possible to judge": inability, which a refused clip may state
+INABILITY = re.compile(r"\b(?:could\s+not|couldn't|cannot|can't|was\s+not|wasn't|is\s+not|isn't|(?:was\s+|is\s+)?not\s+"
+                       r"possible\s+to|not\s+able\s+to|unable\s+to)\s+(?:be\s+)?(?:judged?|assess(?:ed)?|checked?|told|tell|"
+                       r"determined?|measured?|tracked|used)\b")
+CONTRAST = re.compile(r"\b(?:but|though|although|yet|however|still|nevertheless|nonetheless|except|which)\b")
+STATED_VERDICT = re.compile(r"\bverdict\b(?:\s+(?:for|of|on|in)\s+(?:this|the|your)\s+\w+)?\s*(?::|=|\bis\b|\bwas\b|"
+                            r"\bremains\b|\breads\b|\bof\b)\s*[\"']?\s*(?:an?\s+)?(not\s+detected|not_detected|"
+                            r"likely|possible|inconclusive|unlikely|probable|certain|definite|clear|positive|negative|"
+                            r"none|no|yes|overstriding|unclear)\b")
+VERDICT_WORD = {"likely": "likely", "probable": "likely", "possible": "possible", "not detected": "not_detected",
+                "not_detected": "not_detected", "negative": "not_detected", "none": "not_detected", "no": "not_detected",
+                "inconclusive": "inconclusive", "unclear": "inconclusive"}
+# on a "possible" clip, "likely" only where it is set aside: "possible rather than likely", "possible, not likely"
+_LIKELY_SET_ASIDE = re.compile(r"(?:rather\s+than|instead\s+of|short\s+of|less\s+than|but\s+not|than|not|nor)\s+"
+                               r"(?:(?:yet|quite|as|very|so|necessarily)\s+)?$")
+_NOT_LIKELY = re.compile(r"\b(?:unlikely|improbabl\w*)\b|\bnot\s+(?:(?:very|so|that|as|particularly|necessarily)\s+)?"
+                         r"(?:likely|probabl\w*)\b")
+
+
+def _verdict_errors(text: str, level: str, about: bool = False) -> list[str]:
+    """Is the verdict worded as computed, in every sentence of `text` (normalised, lower case)?
+
+    `about`: every sentence is about the verdict (trace() passes it for a sentence that cites the verdict fact), so
+    a pronoun sentence ("There is some, though.") is held to the same rules as one that names overstriding."""
+    errs = []
+    nothing = level in ("not_detected", "inconclusive")
+    for s in _sentences(text):
+        for m in STATED_VERDICT.finditer(s):
+            said = VERDICT_WORD.get(re.sub(r"\s+", " ", m.group(1)), "certain")
+            if said != level:
+                errs.append(f"summary states the verdict as {m.group(1)} (it is {level})")
+        mentions = [m.start() for m in re.finditer("overstrid", s)]
+        if nothing:
+            # Nothing was found (or judged). Every mention of overstriding must sit inside a statement that says so
+            # (or that says what the check covers); no level word or hedge may stand outside one; and a sentence
+            # about the verdict may not go on to qualify it ("..., though there is some", "..., which ... shows").
+            governs = [CANT_JUDGE_GOVERNS, SCOPE, INABILITY] if level == "inconclusive" else [NEG_GOVERNS, SCOPE]
+            covered = _mask(s, [m.span() for rx in governs for m in rx.finditer(s)])
+            rest = "".join(" " if covered[i] else ch for i, ch in enumerate(s))
+            on_topic = about or bool(mentions) or bool(TOPIC["verdict"].search(s))
+            bad = (any(not covered[i] for i in mentions)
+                   or LEVEL_WORD.search(rest) or HEDGE_SUBJECT.search(rest)
+                   or (mentions and CLAIM_LEFT.search(rest))
+                   or (on_topic and (CONTRAST.search(rest) or REVERSAL.search(s)))
+                   or (level == "inconclusive" and ASSERTS.search(s)))
+            if bad:
+                errs.append("summary judges overstriding on a clip that could not be judged" if level == "inconclusive"
+                            else "summary contradicts the verdict (implies overstriding)")
+            continue
+        if level == "possible":
+            if any(not _LIKELY_SET_ASIDE.search(s[max(0, m.start() - 40):m.start()])
+                   for m in re.finditer(r"\b(?:likely|probabl\w*)\b", s)):
+                errs.append("summary overstates the verdict (possible, not likely)")
+            if re.search(r"\b(?:unlikely|improbabl\w*)\b", s):
+                errs.append("summary contradicts the verdict (possible, not unlikely)")
+        if level == "likely" and _NOT_LIKELY.search(s):
+            errs.append("summary contradicts the verdict (likely, not unlikely)")
+        if not mentions:
+            continue
+        neg_m = NEGATION.search(s)
+        neg = bool(neg_m) and neg_m.start() < mentions[0]
+        soft = SOFT_NEG.search(s)
+        if neg and not soft:
+            errs.append("summary contradicts the verdict (says no overstriding)")
+        elif level == "likely" and not neg and not HEDGE_LIKELY.search(s):
+            errs.append("summary states overstriding as certain; the verdict is only likely")
+        elif level == "possible":
+            if ASSERT_LIKELY.search(s):                       # even after a soft "not necessarily"
+                errs.append("summary overstates the verdict (possible, not likely)")
+            elif not neg and not HEDGE_POSSIBLE.search(s):
+                errs.append("summary drops the hedge; the verdict is only possible")
+    return errs
 # what the check covers, not what it found: "this check covers overstriding only"
 SCOPE = re.compile(r"\b(?:check|analysis)\s+(?:only\s+(?:covers|looks\s+(?:at|for)|checks\s+for)\s+overstrid\w*|"
                    r"(?:covers|looks\s+(?:at|for)|checks\s+for|is\s+about)\s+overstrid\w*\s+only)\b", re.I)
@@ -1055,33 +1133,8 @@ def validate(reply: dict, findings: dict, rule: dict) -> list[str]:
         for m in JUDGEMENT.finditer(checked):
             errs.append(f"judgemental wording: {m.group(0)}")
 
-    # the verdict, in the same strength
-    for s in _sentences(low):
-        if "overstrid" not in s:
-            continue
-        neg_m = NEGATION.search(s)
-        neg = bool(neg_m) and neg_m.start() < s.index("overstrid")
-        if level in ("inconclusive", "not_detected"):
-            # Nothing was found (or judged). Every mention of overstriding must sit inside a statement that says so
-            # (or that says what the check covers), and nothing else in the sentence may claim or hedge it.
-            governs = CANT_JUDGE_GOVERNS if level == "inconclusive" else NEG_GOVERNS
-            covered = _mask(s, [m.span() for rx in (governs, SCOPE) for m in rx.finditer(s)])
-            loose = any(not covered[m.start()] for m in re.finditer("overstrid", s))
-            rest = "".join(" " if covered[i] else ch for i, ch in enumerate(s))
-            if loose or CLAIM_LEFT.search(rest) or REVERSAL.search(s) or (level == "inconclusive" and ASSERTS.search(s)):
-                errs.append("summary judges overstriding on a clip that could not be judged" if level == "inconclusive"
-                            else "summary contradicts the verdict (implies overstriding)")
-        else:
-            soft = SOFT_NEG.search(s)
-            if neg and not soft:
-                errs.append("summary contradicts the verdict (says no overstriding)")
-            elif level == "likely" and not neg and not HEDGE_LIKELY.search(s):
-                errs.append("summary states overstriding as certain; the verdict is only likely")
-            elif level == "possible":
-                if ASSERT_LIKELY.search(s):                # even after a soft "not necessarily"
-                    errs.append("summary overstates the verdict (possible, not likely)")
-                elif not neg and not HEDGE_POSSIBLE.search(s):
-                    errs.append("summary drops the hedge; the verdict is only possible")
+    # the verdict, in the same strength, in every sentence
+    errs += _verdict_errors(low, level)
 
     # what each sign showed
     errs += _direction_errors(low, _sign_statuses(findings))
@@ -1222,7 +1275,8 @@ def _states(text: str, fid: str, fact: dict) -> bool:
     return bool(_content(text) & _content(fact["about"]))
 
 
-def _trace_sentence(n: int, text: str, ids: list[str], facts: dict, status: dict | None = None) -> list[str]:
+def _trace_sentence(n: int, text: str, ids: list[str], facts: dict, status: dict | None = None,
+                    level: str | None = None) -> list[str]:
     text = _normalise(text)
     if not ids:
         return [f"sentence {n} cites no facts"]
@@ -1248,6 +1302,8 @@ def _trace_sentence(n: int, text: str, ids: list[str], facts: dict, status: dict
         errs.append(f"sentence {n} does not state any fact it cites ({', '.join(ids)})")
     # a direction phrase with no sign named in its clause speaks of the signs this sentence cites
     errs += _direction_errors(text, status or {}, [SIGN_OF_FACT[i] for i in ids if i in SIGN_OF_FACT])
+    if level and "verdict" in ids:                    # whatever words it uses, a sentence citing the verdict is about it
+        errs += _verdict_errors(text.lower(), level, about=True)
     return errs
 
 
@@ -1282,7 +1338,7 @@ def trace(reply, findings: dict, rule: dict) -> list[str]:
             errs.append(f"sentence {n}: facts is not a list")
             continue
         texts.append(s["text"].strip())
-        errs += _trace_sentence(n, texts[-1], [str(i) for i in s["facts"]], facts, status)
+        errs += _trace_sentence(n, texts[-1], [str(i) for i in s["facts"]], facts, status, findings["verdict"]["level"])
     if texts:
         errs += validate({"summary": " ".join(texts), "cue_ids": reply.get("cue_ids")}, findings, rule)
     return list(dict.fromkeys(errs))
