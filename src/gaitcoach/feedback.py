@@ -812,7 +812,14 @@ NEGATION = re.compile(r"\b(?:no|not|nothing|neither|never|without|isn't|aren't|w
                       r"can't|cannot|couldn't)\b", re.I)
 SOFT_NEG = re.compile(r"\b(?:not|isn't|doesn't|don't) (?:necessarily|certain|sure|definite|clear)", re.I)
 CANT_JUDGE = re.compile(r"(?:can't|cannot|could not|couldn't|unable to|not possible to|wasn't possible to) "
-                        r"(?:be )?(?:judge|assess|tell|see|check|measure)", re.I)
+                        r"(?:be )?(?:judge|assess|tell|see|check|measure)|\bno (?:judge?ment|verdict|assessment)\b",
+                        re.I)
+# a negation right after the word: "overstriding was not detected", "overstriding wasn't seen"
+NEG_AFTER = re.compile(r"overstrid\w*(?:\s+[\w']+){0,2}?\s+(?:not|never|no|isn't|aren't|wasn't|weren't|doesn't|"
+                       r"don't|didn't|can't|cannot|couldn't)\b", re.I)
+# what the check covers, not what it found: "this check covers overstriding only"
+SCOPE = re.compile(r"\b(?:check|analysis)\s+(?:only\s+(?:covers|looks\s+(?:at|for)|checks\s+for)\s+overstrid\w*|"
+                   r"(?:covers|looks\s+(?:at|for)|checks\s+for|is\s+about)\s+overstrid\w*\s+only)\b", re.I)
 ASSERTS = re.compile(r"\b(?:you(?:'re| are| were)? (?:\w+ )?overstrid|overstriding (?:is|was|seems|looks|appears)"
                      r"(?: to be)? (?:\w+ )?(?:likely|probable|possible|present|clear|visible|evident|happening|"
                      r"detected|there)|signs? of overstriding|you overstride|points? (?:\w+ )?to overstriding)", re.I)
@@ -831,7 +838,7 @@ STATED_LEVEL = re.compile(r"\b(low|moderate|medium|high) confidence\b|\bconfiden
 SIGN_WORDS = {"reach_ic": re.compile(r"\b(?:foot|feet|reach\w*|ahead|in front)\b", re.I),
               "tibia_lr": re.compile(r"\b(?:shin|tibia|lower leg)\b", re.I)}
 RAISED = re.compile(r"\b(?:unusual\w*|stands? out|higher than most|further ahead|more extended|well above|above most|"
-                    r"larger than most)\b", re.I)
+                    r"larger than most|more than most|too (?:far|much|long)|(?:well|far) ahead)\b", re.I)
 USUAL = re.compile(r"\b(?:usual|typical|normal|within)\b", re.I)
 
 
@@ -901,12 +908,20 @@ def validate(reply: dict, findings: dict, rule: dict) -> list[str]:
             continue
         neg_m = NEGATION.search(s)
         neg = bool(neg_m) and neg_m.start() < s.index("overstrid")
-        if level == "inconclusive":
-            if (neg and not CANT_JUDGE.search(s)) or ASSERTS.search(s):
-                errs.append("summary judges overstriding on a clip that could not be judged")
-        elif level == "not_detected":
-            if not neg and ASSERTS.search(s):
-                errs.append("summary contradicts the verdict (implies overstriding)")
+        if level in ("inconclusive", "not_detected"):
+            # Nothing was found (or judged), so a mention of overstriding must say so in that clause; anything
+            # else ("this clip shows overstriding", "overstriding may be present") is a claim the engine did not make.
+            for c in _clauses(s):
+                c = SCOPE.sub("", c)
+                if "overstrid" not in c:
+                    continue
+                if level == "inconclusive":
+                    if not CANT_JUDGE.search(c) or ASSERTS.search(c):
+                        errs.append("summary judges overstriding on a clip that could not be judged")
+                else:
+                    m = NEGATION.search(c)
+                    if not ((m and m.start() < c.index("overstrid")) or NEG_AFTER.search(c)):
+                        errs.append("summary contradicts the verdict (implies overstriding)")
         else:
             if neg and not SOFT_NEG.search(s):
                 errs.append("summary contradicts the verdict (says no overstriding)")

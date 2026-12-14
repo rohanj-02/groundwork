@@ -53,8 +53,12 @@ any of these fails.
 7. The verdict keeps its strength:
    - "likely" stays hedged;
    - "possible" is not stated as likely or certain;
-   - "not detected" is not turned into overstriding;
-   - a refused clip is not judged.
+   - "not detected" is not turned into overstriding: every clause that mentions overstriding must negate it ("no
+     overstriding was detected", "overstriding was not detected") or only say what the check covers ("this check
+     covers overstriding only");
+   - a refused clip is not judged: every clause that mentions overstriding must say it could not be judged.
+
+   So a plain "This clip shows overstriding" is rejected on those clips, not only the phrasings the checker lists.
 8. Each sign's direction matches the engine: a sign that does not stand out is not called raised, and one that does
    is not called usual.
 9. The confidence level is stated as computed, is not overstated, and a low confidence is acknowledged.

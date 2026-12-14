@@ -183,3 +183,70 @@ def test_an_invented_leading_dot_number_falls_back_to_the_template(monkeypatch, 
     out = fb.llm_feedback(f, rule, cfg)
     assert out["source"] == "template"
     assert any(".62" in e for errs in out["rejected"] for e in errs), out["rejected"]
+
+
+# ---------------------------------------------------------------- "not detected" and refused clips (finding 2)
+
+PLAIN_ASSERTIONS = ["This clip shows overstriding.", "Overstriding was found in this clip.",
+                    "There is overstriding in this clip.", "Your running involves overstriding.",
+                    "We detected overstriding in this clip.", "Overstriding may be present in this clip.",
+                    "Your shin angle was usual, but this clip shows overstriding."]
+
+
+def _verdict_reply(f, rule, text, facts=("verdict",)):
+    sents = [(text, list(facts))]
+    if f["verdict"]["level"] != "inconclusive":
+        sents.append((f"Confidence in this result is {f['advice']['confidence']['level']}.", ["confidence"]))
+    if "shin" in text and "shin" not in facts:
+        sents[0] = (text, list(facts) + ["shin"])
+    return _reply(*sents, f=f, rule=rule)
+
+
+@pytest.mark.parametrize("scenario", ["clean", "front_view"])
+@pytest.mark.parametrize("text", PLAIN_ASSERTIONS)
+def test_overstriding_cannot_be_asserted_on_a_clip_without_it(scenario, text, rule):
+    f = findings_for(scenario)
+    errs = fb.trace(_verdict_reply(f, rule, text), f, rule)
+    assert any("contradicts the verdict" in e or "could not be judged" in e for e in errs), errs
+
+
+@pytest.mark.parametrize("text", ["No overstriding was detected in this clip.",
+                                  "Overstriding was not detected in this clip.",
+                                  "Neither sign stands out, so there is no clear sign of overstriding.",
+                                  "This check covers overstriding only.",
+                                  "Neither sign stands out, and this check looks at overstriding only."])
+def test_not_detected_can_still_be_said_plainly(text, rule):
+    f = findings_for("clean")
+    assert f["verdict"]["level"] == "not_detected"
+    assert fb.trace(_verdict_reply(f, rule, text), f, rule) == []
+
+
+@pytest.mark.parametrize("text", ["This clip could not be judged for overstriding.",
+                                  "No judgement about overstriding was made from this clip.",
+                                  "Overstriding could not be assessed from this clip."])
+def test_a_refused_clip_can_still_say_it_was_not_judged(text, rule):
+    f = findings_for("front_view")
+    assert f["verdict"]["level"] == "inconclusive"
+    assert fb.trace(_verdict_reply(f, rule, text), f, rule) == []
+
+
+@pytest.mark.parametrize("text", ["Your foot lands too far ahead of your hips.",
+                                  "Your foot lands well ahead of your hips, more than most runners."])
+def test_a_usual_reach_cannot_be_called_raised(text, rule):
+    f = findings_for("clean")
+    status = {s["id"]: fb.sign_status(s, f["verdict"]["possible_percentile"], f["verdict"]["likely_percentile"])
+              for s in f["verdict"]["signs"]}
+    assert status["reach_ic"] in ("usual", "low")
+    errs = fb.trace(_verdict_reply(f, rule, text, facts=("reach",)), f, rule)
+    assert any("stands out, but it does not" in e for e in errs), errs
+
+
+def test_overstriding_on_a_not_detected_clip_falls_back_to_the_template(monkeypatch, rule):
+    f = findings_for("clean")
+    conf = f["advice"]["confidence"]["level"]
+    cfg = _model_says(monkeypatch, {"sentences": [
+        {"text": "This clip shows overstriding.", "facts": ["verdict"]},
+        {"text": f"Confidence in this result is {conf}.", "facts": ["confidence"]}],
+        "cue_ids": fb.available_cue_ids(f, rule)[:1]})
+    out = fb.llm_feedback(f, rule, cfg)
+    assert out["source"] == "template" and "contradicts the verdict" in " ".join(out["rejected"][0])
