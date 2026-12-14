@@ -839,7 +839,8 @@ CLEAN_BILL = _rx("perfect", "flawless", r"ideal\b", "excellent", r"great\b", "he
                  r"no need to worry", r"(?:you're|you are) (?:fine|all set|good to go)",
                  r"no (?:problems?|issues?|concerns?)\b", r"all good")
 CERTAINTY = _rx("definitely", "certainly", "undoubtedly", r"without (?:a )?doubt", "for sure", r"prove[sn]?\b",
-                r"confirm(?:s|ed)?\b", "obviously", r"100 ?%")
+                r"confirm(?:s|ed)?\b", "obviously", r"100 ?%", r"no doubt", r"beyond (?:any )?doubt",
+                r"never in doubt")
 ADVICE = _rx(r"try\b", r"trying\b", "should", r"aim (?:for|to|at)", "focus on", "make sure", "work on", "practi[cs]e",
              r"consider\b", "recommend", r"need to", r"needs to", r"have to", r"has to", r"must\b",
              r"you can (?:improve|fix|reduce|change|work)", "forefoot", "midfoot", r"heel[- ]?strik", r"toe[- ]strik",
@@ -857,12 +858,39 @@ QUANT_WORDS = re.compile(r"\b(?:twice|double[sd]?|triple[sd]?|quarter|halved?|(?
 NEGATION = re.compile(r"\b(?:no|not|nothing|neither|never|without|isn't|aren't|wasn't|weren't|doesn't|don't|didn't|"
                       r"can't|cannot|couldn't)\b", re.I)
 SOFT_NEG = re.compile(r"\b(?:not|isn't|doesn't|don't) (?:necessarily|certain|sure|definite|clear)", re.I)
-CANT_JUDGE = re.compile(r"(?:can't|cannot|could not|couldn't|unable to|not possible to|wasn't possible to) "
-                        r"(?:be )?(?:judge|assess|tell|see|check|measure)|\bno (?:judge?ment|verdict|assessment)\b",
-                        re.I)
-# a negation right after the word: "overstriding was not detected", "overstriding wasn't seen"
-NEG_AFTER = re.compile(r"overstrid\w*(?:\s+[\w']+){0,2}?\s+(?:not|never|no|isn't|aren't|wasn't|weren't|doesn't|"
-                       r"don't|didn't|can't|cannot|couldn't)\b", re.I)
+# A negation clears "overstriding" only where it governs the word: directly before it ("no overstriding", "no clear
+# sign of overstriding", "did not detect overstriding") or as the predicate right after it ("overstriding was not
+# detected"). A negation elsewhere in the sentence ("No doubt, ...", "While no single sign stood out, ...") does not.
+_GOV_ADJ = r"(?:(?:clear|obvious|definite|strong|real|visible|single|consistent|marked)\s+)?"
+_GOV_OF = r"(?:(?:signs?|evidence|indications?|hints?)\s+(?:of|for)\s+)"
+_GOV_FOUND = r"(?:detected|found|seen|present|observed|identified|shown|evident|visible|indicated)"
+NEG_GOVERNS = re.compile(
+    r"(?:\b(?:found|finds|detected|detects|saw|sees|shows?|showed|there\s+(?:is|was))\s+)?"
+    r"\b(?:no|without|nor)\s+" + _GOV_ADJ + _GOV_OF + r"?overstrid\w*"
+    r"(?:\s+(?:was|were|is|has\s+been)\s+" + _GOV_FOUND + r"\b)?"
+    r"|\bnot\s+(?:a|any)\s+" + _GOV_ADJ + _GOV_OF + r"overstrid\w*"
+    r"|\bnot\s+overstrid\w*"
+    r"|\boverstrid\w*\s+(?:was|were|is|has\s+been|had\s+been)\s+(?:not|never)\s+(?:clearly\s+)?" + _GOV_FOUND + r"\b"
+    r"|\boverstrid\w*\s+(?:wasn't|weren't|isn't|hasn't\s+been)\s+(?:clearly\s+)?" + _GOV_FOUND + r"\b"
+    r"|\b(?:does|do|did)\s*(?:not|n't)\s+(?:clearly\s+)?(?:show|indicate|suggest|detect|find|see|point\s+(?:clearly\s+)?to)"
+    r"\s+(?:any\s+)?" + _GOV_OF + r"?overstrid\w*"
+    r"|\bnot\s+enough(?:\s+on\s+its\s+own)?\s+to\s+point\s+to\s+overstrid\w*"
+    r"|\bnothing(?:\s+in\s+this\s+clip)?\s+points?\s+(?:clearly\s+)?to\s+overstrid\w*", re.I)
+# On a refused clip, the mention must sit inside the could-not-be-judged statement itself.
+_JUDGED = r"(?:judged?|assess(?:ed)?|check(?:ed)?|tell|told|determined?|measured?)"
+CANT_JUDGE_GOVERNS = re.compile(
+    r"\b(?:could\s+not|couldn't|cannot|can't|was\s+not|wasn't|(?:it\s+)?(?:was\s+)?not\s+possible\s+to|"
+    r"wasn't\s+possible\s+to|unable\s+to|not\s+able\s+to)\s+(?:be\s+)?" + _JUDGED +
+    r"(?:\s+(?:for|on|about|whether|if)(?:\s+(?:you|the\s+runner|there\s+(?:is|was)|this\s+clip\s+shows?)"
+    r"(?:\s+(?:are|were|is|was))?)?)?\s+(?:any\s+)?overstrid\w*"
+    r"|\bno\s+(?:judge?ment|verdict|assessment|call)\s+(?:about|on|of|for)\s+overstrid\w*"
+    r"|\boverstrid\w*\s+(?:could\s+not|couldn't|cannot|can't)\s+be\s+" + _JUDGED + r"\b", re.I)
+# With nothing found (or judged), no claim of it may sit elsewhere in the sentence: "No overstriding was detected,
+# though it may be present", "This check covers overstriding only, and it found it", "It is not true that ..."
+CLAIM_LEFT = re.compile(r"\b(?:may|might|could|possibl\w*|perhaps|maybe|likely|probabl\w*|suggest\w*|hint\w*|"
+                        r"appear\w*|seems?|seemed|found|detected|present|evident|visible)\b", re.I)
+REVERSAL = re.compile(r"(?:\bnot|n't|\bnever)\s+(?:true|the\s+case|correct|accurate|right)\b|\buntrue\b|\bfalse\b",
+                      re.I)
 # what the check covers, not what it found: "this check covers overstriding only"
 SCOPE = re.compile(r"\b(?:check|analysis)\s+(?:only\s+(?:covers|looks\s+(?:at|for)|checks\s+for)\s+overstrid\w*|"
                    r"(?:covers|looks\s+(?:at|for)|checks\s+for|is\s+about)\s+overstrid\w*\s+only)\b", re.I)
@@ -960,28 +988,25 @@ def validate(reply: dict, findings: dict, rule: dict) -> list[str]:
         neg_m = NEGATION.search(s)
         neg = bool(neg_m) and neg_m.start() < s.index("overstrid")
         if level in ("inconclusive", "not_detected"):
-            # Nothing was found (or judged), so a mention of overstriding must say so in that clause; anything
-            # else ("this clip shows overstriding", "overstriding may be present") is a claim the engine did not make.
-            for c in _clauses(s):
-                c = SCOPE.sub("", c)
-                if "overstrid" not in c:
-                    continue
-                if level == "inconclusive":
-                    if not CANT_JUDGE.search(c) or ASSERTS.search(c):
-                        errs.append("summary judges overstriding on a clip that could not be judged")
-                else:
-                    m = NEGATION.search(c)
-                    if not ((m and m.start() < c.index("overstrid")) or NEG_AFTER.search(c)):
-                        errs.append("summary contradicts the verdict (implies overstriding)")
+            # Nothing was found (or judged). Every mention of overstriding must sit inside a statement that says so
+            # (or that says what the check covers), and nothing else in the sentence may claim or hedge it.
+            governs = CANT_JUDGE_GOVERNS if level == "inconclusive" else NEG_GOVERNS
+            spans = [m.span() for rx in (governs, SCOPE) for m in rx.finditer(s)]
+            loose = any(not any(a <= m.start() < b for a, b in spans) for m in re.finditer("overstrid", s))
+            rest = "".join(" " if any(a <= i < b for a, b in spans) else ch for i, ch in enumerate(s))
+            if loose or CLAIM_LEFT.search(rest) or REVERSAL.search(s) or (level == "inconclusive" and ASSERTS.search(s)):
+                errs.append("summary judges overstriding on a clip that could not be judged" if level == "inconclusive"
+                            else "summary contradicts the verdict (implies overstriding)")
         else:
-            if neg and not SOFT_NEG.search(s):
+            soft = SOFT_NEG.search(s)
+            if neg and not soft:
                 errs.append("summary contradicts the verdict (says no overstriding)")
             elif level == "likely" and not neg and not HEDGE_LIKELY.search(s):
                 errs.append("summary states overstriding as certain; the verdict is only likely")
-            elif level == "possible" and not neg:
-                if ASSERT_LIKELY.search(s):
+            elif level == "possible":
+                if ASSERT_LIKELY.search(s):                # even after a soft "not necessarily"
                     errs.append("summary overstates the verdict (possible, not likely)")
-                elif not HEDGE_POSSIBLE.search(s):
+                elif not neg and not HEDGE_POSSIBLE.search(s):
                     errs.append("summary drops the hedge; the verdict is only possible")
 
     # what each sign showed

@@ -439,3 +439,57 @@ def test_spelling_variants_of_overstriding_are_checked_like_the_word(level, text
 def test_a_spelling_variant_of_a_faithful_sentence_still_passes(rule):
     f = findings_for("clean")
     assert fb.trace(_verdict_reply(f, rule, "No over-striding was detected in this clip."), f, rule) == []
+
+
+# ---------------------------------------------------------------- a negation must govern the word (cycle 2, finding 1)
+
+UNGOVERNED = {
+    "not_detected": ["No doubt, this clip shows overstriding.",
+                     "There is no doubt that this clip shows overstriding.",
+                     "While no single sign stood out strongly, the overall pattern suggests overstriding.",
+                     "Not surprisingly, this clip shows overstriding.",
+                     "Overstriding is not hard to see in this clip.",
+                     "Overstriding is not unlikely in this clip.",
+                     "Overstriding was never in doubt in this clip.",
+                     "No sign stands out on its own, yet this clip shows overstriding.",
+                     "No overstriding was detected, though it may be present.",
+                     "This check covers overstriding only, and it found it.",
+                     "It is not true that no overstriding was detected.",
+                     "You are not necessarily overstriding."],
+    "inconclusive": ["This clip could not be judged, yet it clearly shows overstriding.",
+                     "Although no assessment was made, the clip shows overstriding.",
+                     "This clip could not be judged for overstriding, but it may be present.",
+                     "Nothing could be judged, so overstriding is likely."],
+}
+
+
+@pytest.mark.parametrize("level, text", [(lv, t) for lv, ts in UNGOVERNED.items() for t in ts])
+def test_a_negation_elsewhere_in_the_sentence_does_not_clear_overstriding(level, text, rule):
+    f = findings_for({"not_detected": "clean", "inconclusive": "front_view"}[level])
+    errs = fb.trace(_verdict_reply(f, rule, text), f, rule)
+    assert any("contradicts the verdict" in e or "could not be judged" in e for e in errs), errs
+
+
+@pytest.mark.parametrize("text", ["The engine found no overstriding in this clip.",
+                                  "We did not detect overstriding in this clip.",
+                                  "Nothing in this clip points clearly to overstriding.",
+                                  "There is no clear sign of overstriding, and neither sign stands out."])
+def test_governed_negations_still_pass_on_a_not_detected_clip(text, rule):
+    f = findings_for("clean")
+    assert fb.trace(_verdict_reply(f, rule, text), f, rule) == []
+
+
+def test_it_was_not_possible_to_judge_still_passes_on_a_refused_clip(rule):
+    f = findings_for("front_view")
+    text = "It was not possible to judge overstriding from this clip."
+    assert fb.trace(_verdict_reply(f, rule, text), f, rule) == []
+
+
+@pytest.mark.parametrize("level, text, why", [
+    ("possible", "Not necessarily the case, but overstriding is very likely.", "overstates"),
+    ("likely", "No doubt, you are probably overstriding.", "certainty"),
+])
+def test_a_soft_or_stray_negation_does_not_switch_off_the_strength_check(level, text, why, rule):
+    f = findings_for(LEVEL_SCENARIO[level])
+    errs = fb.trace(_verdict_reply(f, rule, text), f, rule)
+    assert any(why in e for e in errs), errs

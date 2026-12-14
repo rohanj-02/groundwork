@@ -67,12 +67,23 @@ any of these fails.
 7. The verdict keeps its strength:
    - "likely" stays hedged;
    - "possible" is not stated as likely or certain;
-   - "not detected" is not turned into overstriding: every clause that mentions overstriding must negate it ("no
-     overstriding was detected", "overstriding was not detected") or only say what the check covers ("this check
-     covers overstriding only");
-   - a refused clip is not judged: every clause that mentions overstriding must say it could not be judged.
+   - "not detected" is not turned into overstriding. Every mention of overstriding must sit inside a negation that
+     governs it: directly before the word ("no overstriding", "no clear sign of overstriding", "did not detect
+     overstriding", "not a sign of overstriding") or as the predicate right after it ("overstriding was not
+     detected/found/seen/present"). The only other allowed mention says what the check covers ("this check covers
+     overstriding only"). A negation elsewhere in the sentence does not count: "No doubt, this clip shows
+     overstriding", "While no single sign stood out, the pattern suggests overstriding" and "Overstriding is not hard
+     to see" are rejected. So is a sentence that, beside the negated mention, still hedges or claims it ("may",
+     "could", "suggests", "found", "present" …) or reverses it ("it is not true that …");
+   - a refused clip is not judged. Every mention of overstriding must sit inside the could-not-be-judged statement
+     itself ("this clip could not be judged for overstriding", "no judgement about overstriding was made",
+     "overstriding could not be assessed"), with the same rule for the rest of the sentence.
 
    So a plain "This clip shows overstriding" is rejected on those clips, not only the phrasings the checker lists.
+   Where the checker cannot tell what a negation applies to, it rejects: a rejection only costs the model's wording.
+   On "possible" and "likely" clips, a negation before the word still rejects the sentence unless it is a soft one
+   ("not necessarily"). Even then, "possible" may not be stated as likely. "No doubt" and "beyond doubt" count as
+   stating certainty.
 8. Each sign's direction matches the engine: a sign that does not stand out is not called raised, and one that does
    is not called usual.
 9. The confidence level is stated as computed, is not overstated, and a low confidence is acknowledged.
