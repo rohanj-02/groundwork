@@ -727,9 +727,9 @@ def grounded_values(findings: dict, rule: dict | None = None) -> dict[str, list[
     for k in ("tracked_frames", "valid_leg_frames"):
         if isinstance(m.get(k), (int, float)):
             pct.append(100.0 * m[k])
-    pct += [100.0 - p for p in pct]
-    sets["percent"] += pct
     sets["percentile"] += pct
+    # "lower than 77% of runners" is the 23rd percentile said the other way round; as a percentile it is wrong
+    sets["percent"] += pct + [100.0 - p for p in pct]
     # by unit of measurement
     for s in v.get("signs", []) + v.get("supporting", []):
         key = {"leg lengths": "ll", "degrees": "degrees"}.get(s.get("unit"))
@@ -1007,8 +1007,8 @@ def _fact(about: str, **values) -> dict:
     for n, u in _numbers_with_units(about):
         vals.setdefault(u if u in STRICT_UNITS else "any", []).append(float(n))
     if "percentile" in vals:
-        vals["percentile"] = vals["percentile"] + [100.0 - p for p in vals["percentile"]]
-        vals["percent"] = vals.get("percent", []) + vals["percentile"]
+        # the mirror (100 - p) is a share of runners ("lower than 77% of runners"), never a percentile
+        vals["percent"] = vals.get("percent", []) + vals["percentile"] + [100.0 - p for p in vals["percentile"]]
     if "m" in vals:
         vals["cm"] = vals.get("cm", []) + [100.0 * x for x in vals["m"]]
     vals["any"] = [x for xs in vals.values() for x in xs]

@@ -33,7 +33,9 @@ any of these fails.
    leg lengths per second, m/s, km/h, m and cm. A number with no unit must still belong to a cited fact. So a number
    taken from a fact the sentence does not cite is rejected, even if it appears elsewhere in the findings. A decimal
    written without its leading zero (".36") is read like "0.36". A digit the checker cannot read as a number, such
-   as one glued to a word or a full stop ("hips.62"), rejects the reply.
+   as one glued to a word or a full stop ("hips.62"), rejects the reply. A percentile must be a computed
+   percentile (or one of the reference labels: 10th, 25th, 50th, 75th, 90th). Its mirror, 100 minus it, is accepted
+   only as a share of runners ("lower than 77% of runners" for the 23rd percentile), never as "the 77th percentile".
 3. **Topics:**
    - A sentence that names a measured topic must cite that topic's fact. The topics are the verdict or overstriding,
      foot ahead of hip, shin angle, knee bend, step rate, stride length and confidence.

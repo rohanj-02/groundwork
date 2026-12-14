@@ -250,3 +250,37 @@ def test_overstriding_on_a_not_detected_clip_falls_back_to_the_template(monkeypa
         "cue_ids": fb.available_cue_ids(f, rule)[:1]})
     out = fb.llm_feedback(f, rule, cfg)
     assert out["source"] == "template" and "contradicts the verdict" in " ".join(out["rejected"][0])
+
+
+# ---------------------------------------------------------------- percentiles (finding 3)
+
+@pytest.fixture(scope="module")
+def s003():
+    """Sample clip s003 with the treadmill speed entered: its shin angle sits near the 23rd percentile."""
+    from conftest import FIXTURE_POSE
+    from gaitcoach.pose import PoseSeq
+    f, _ = build_findings(PoseSeq.load(FIXTURE_POSE / "s003.npz"), speed_ms=3.0)
+    return f
+
+
+def test_the_mirror_of_a_percentile_is_not_a_percentile(s003, rule):
+    shin = next(s for s in s003["verdict"]["signs"] if s["id"] == "tibia_lr")
+    p, mirror = round(shin["percentile"]), round(100 - shin["percentile"])
+    assert mirror not in fb.STANDARD_PCT and abs(mirror - p) > 10
+    base = [("Overstriding is possible in this clip.", ["verdict"]),
+            (f"Confidence in this result is {s003['advice']['confidence']['level']}.", ["confidence"])]
+
+    def errs(text):
+        return fb.trace(_reply(*base, (text, ["shin"]), f=s003, rule=rule), s003, rule)
+    assert errs(f"Your shin angle just after landing was around the {p}th percentile.") == []
+    assert any("number" in e for e in errs(f"Your shin angle just after landing was around the {mirror}th percentile."))
+    # as a share of runners the mirror is still a true statement
+    assert errs(f"Your shin angle just after landing was lower than {mirror} percent of reference runners.") == []
+
+
+def test_the_global_check_does_not_take_the_mirror_as_a_percentile(s003, rule):
+    shin = next(s for s in s003["verdict"]["signs"] if s["id"] == "tibia_lr")
+    sets = fb.grounded_values(s003, rule)
+    mirror = round(100 - shin["percentile"])
+    assert not fb._is_grounded(str(mirror), sets["percentile"])
+    assert fb._is_grounded(str(mirror), sets["percent"])
