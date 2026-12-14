@@ -165,7 +165,7 @@ metrics; unverifiable wording is rejected and replaced by a template".
 
 ## Tests
 
-- `tests/test_trace.py` has 372 tests:
+- `tests/test_trace.py` has 378 tests:
   - the engine's own template sentences trace in every scenario, and in 600 combinations: the four sample clips at
     13 speeds and 6 heights, and 288 synthetic runners across reach, frame rate, speed, height and facing (so the
     checker does not reject the truth);
