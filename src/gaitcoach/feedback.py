@@ -956,10 +956,12 @@ HYPOTHETICAL = re.compile(r"\bwould\s+read\s+(?:from\s+)?" + _QUOTED_LEVEL + r"(
                           r"|\bbefore\s+the\s+result\s+can\s+be\s+stated\s+as\s+" + _QUOTED_LEVEL +
                           r"|\breading\s+could\s+be\s+" + _QUOTED_LEVEL + r"\s+or\s+" + _QUOTED_LEVEL)
 CONTRAST = re.compile(r"\b(?:but|though|although|yet|however|still|nevertheless|nonetheless|except|which)\b")
+# "Verdict: overstriding is likely" is not a stated level: what follows "overstriding" is judged by the rules for
+# level words and mentions, like any other sentence.
 STATED_VERDICT = re.compile(r"\bverdict\b(?:\s+(?:for|of|on|in)\s+(?:this|the|your)\s+\w+)?\s*(?::|=|\bis\b|\bwas\b|"
                             r"\bremains\b|\breads\b|\bof\b)\s*[\"']?\s*(?:an?\s+)?(not\s+detected|not_detected|"
                             r"likely|possible|inconclusive|unlikely|probable|certain|definite|clear|positive|negative|"
-                            r"none|no|yes|overstriding|unclear)\b")
+                            r"none|no|yes|unclear)\b")
 VERDICT_WORD = {"likely": "likely", "probable": "likely", "possible": "possible", "not detected": "not_detected",
                 "not_detected": "not_detected", "negative": "not_detected", "none": "not_detected", "no": "not_detected",
                 "inconclusive": "inconclusive", "unclear": "inconclusive"}

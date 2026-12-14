@@ -844,6 +844,11 @@ VERDICT_EVERYWHERE = [
     ("overstride_entered", "The verdict is not likely.", ["verdict"]),
     ("overstride_entered", "It is unlikely.", ["verdict"]),
     ("overstride_entered", "Verdict: possible.", ["verdict"]),
+    # "overstriding" after "Verdict:" is judged by the sentence's own level words, not read as a level
+    ("overstride_estimated", "Verdict: overstriding.", ["verdict"]),
+    ("overstride_entered", "The verdict is overstriding.", ["verdict"]),
+    ("clean", "Verdict: overstriding.", ["verdict"]),
+    ("front_view", "Verdict: overstriding.", ["verdict"]),
 ]
 
 
@@ -851,7 +856,8 @@ VERDICT_EVERYWHERE = [
 def test_verdict_wording_is_checked_in_every_sentence(scenario, text, facts, rule):
     f = findings_for(scenario)
     errs = fb.trace(_in_context(f, rule, text, facts), f, rule)
-    why = ("contradicts the verdict", "could not be judged", "overstates", "states the verdict as")
+    why = ("contradicts the verdict", "could not be judged", "overstates", "states the verdict as", "drops the hedge",
+           "as certain")
     assert any(w in e for e in errs for w in why), errs
 
 
@@ -863,6 +869,10 @@ def test_verdict_wording_is_checked_in_every_sentence(scenario, text, facts, rul
     ("overstride_estimated", "Overstriding is possible, not likely.", ["verdict"]),
     ("overstride_entered", "Verdict: likely.", ["verdict"]),
     ("overstride_entered", "It is likely in this clip.", ["verdict"]),
+    # the fact text "Verdict: likely. Overstriding is likely in this clip." merged (cycle 4, finding 7)
+    ("overstride_entered", "Verdict: overstriding is likely.", ["verdict"]),
+    ("overstride_estimated", "The verdict: overstriding is possible in this clip.", ["verdict"]),
+    ("clean", "The verdict: overstriding was not detected in this clip.", ["verdict"]),
 ])
 def test_a_verdict_stated_as_computed_passes(scenario, text, facts, rule):
     f = findings_for(scenario)
