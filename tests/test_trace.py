@@ -990,3 +990,50 @@ def test_a_hyphen_joined_number_is_checked_in_its_unit(text, facts, possible, ru
     text = text.format(ll=possible["summary"]["stride"]["stride_ll"])
     errs = fb.trace(_reply(*BASE, (text, facts), f=possible, rule=rule), possible, rule)
     assert any("number not in the facts it cites" in e for e in errs), errs
+
+
+# ---------------------------------------------------------------- a percentage as a ratio (cycle 3, finding 6)
+
+@pytest.mark.parametrize("text, facts", [
+    ("Your foot landed 50 percent further ahead of your hips than most reference runners.", ["reach"]),
+    ("Your foot landed 90% further ahead of your hips than most reference runners.", ["reach"]),
+    ("Your foot landed about 25 percent further ahead of your hips than most reference runners.", ["reach"]),
+    ("Your foot landed ninety percent further ahead of your hips than most reference runners.", ["reach"]),
+    ("Your foot landed further ahead of your hips than most reference runners, by 90%.", ["reach"]),
+    ("Your foot landed 95 percent further ahead of your hips than most reference runners.", ["reach"]),
+])
+def test_a_percentage_cannot_be_a_ratio(text, facts, possible, rule):
+    errs = fb.trace(_reply(*BASE, (text, facts), f=possible, rule=rule), possible, rule)
+    assert any("(ratio)" in e for e in errs), errs
+
+
+@pytest.mark.parametrize("text", ["Your shin angle just after landing was 77% lower than most reference runners.",
+                                  "Your shin angle just after landing was 77 percent smaller than for most reference "
+                                  "runners."])
+def test_a_percentile_mirror_cannot_be_a_ratio(text, s003, rule):
+    base = [("Overstriding is possible in this clip.", ["verdict"])]
+    errs = fb.trace(_reply(*base, (text, ["shin"]), f=s003, rule=rule), s003, rule)
+    assert any("(ratio)" in e for e in errs), errs
+
+
+@pytest.mark.parametrize("text", ["Your foot landed further ahead than 95 percent of reference runners.",
+                                  "Your foot landed well ahead of your hips, higher than at least 90% of reference "
+                                  "runners."])
+def test_a_share_of_runners_still_passes(text, possible, rule):
+    assert fb.trace(_reply(*BASE, (text, ["reach"]), f=possible, rule=rule), possible, rule) == []
+
+
+def test_the_step_rate_cues_own_ratio_traces(rule):
+    """The one ratio a fact states: the step-rate cue's 5 to 10 percent."""
+    import test_advice
+    f = test_advice.ev.findings_for("borderline")
+    t = next(r["target"] for r in f["advice"]["recommendation"] if r["id"] == "cadence_up")
+    facts = fb.fact_table(f, rule)
+    assert facts["step_rate"]["values"]["ratio"] == [float(x) for x in t["pct"]]
+    text = f"The cue's range of {t['low_spm']} to {t['high_spm']} steps per minute is {t['pct'][0]} to {t['pct'][1]} " \
+           f"percent above your step rate of {t['measured_spm']}."
+    errs = fb.trace({"sentences": [{"text": text, "facts": ["step_rate"]}], "cue_ids": ["cadence_up"]}, f, rule)
+    assert not [e for e in errs if "number" in e], errs
+    bad = text.replace(f"{t['pct'][1]} percent above", f"{t['pct'][1] + 15} percent above")
+    errs = fb.trace({"sentences": [{"text": bad, "facts": ["step_rate"]}], "cue_ids": ["cadence_up"]}, f, rule)
+    assert any("(ratio)" in e for e in errs), errs

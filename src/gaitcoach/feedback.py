@@ -640,6 +640,10 @@ def _unreadable(text: str) -> list[str]:
 # unit name -> regex matched right after a number; "strict" units must match a value of that kind
 _UNIT_RE = [
     ("percentile", r"(?:st|nd|rd|th)?\s*(?:(?:-|–|to|and)\s*\d+(?:st|nd|rd|th)?\s*)?(?:percentile|centile)"),
+    # a percentage used as a ratio ("90% further ahead", "5 to 10 percent above it"): only a fact that states a ratio
+    # (the step-rate cue's target) has values of this kind, so a percentile or its mirror cannot pass as one
+    ("ratio", r"\s*(?:%|percent\b|per\s+cent\b|pct\b)\s+(?:more|further|farther|longer|higher|larger|greater|bigger|"
+              r"less|lower|shorter|smaller|closer|steeper|straighter|wider|faster|slower|extra|above|below)\b"),
     ("percent", r"\s*(?:%|percent\b|per cent\b|pct\b)"),
     ("spm", r"\s*(?:(?:steps?|strides?)\s*(?:per|a|each|/)\s*min|spm\b|per minute|a minute)"),
     ("degrees", r"\s*(?:°|degrees?\b|deg\b)"),
@@ -676,6 +680,7 @@ _PRE_UNIT = [
     ("spm", r"\b(?:step\s+rate|cadence|stride\s+rate|steps\s+per\s+minute)" + _PRE_FILL),
     ("degrees", r"\b(?:angle|bend|flexion)" + _PRE_FILL),
 ]
+_BY_RATIO = re.compile(r"\bby\s+(?:(?:about|around|roughly|some|nearly|almost|over|under)\s+)?$", re.I)
 # "0.36", "36" and ".36"; not the inner parts of "1.2.3" or a digit glued to a word ("s003")
 _NUM = re.compile(r"(?<![\w.])(\d*\.\d+|\d+(?:\.\d+)?)")
 
@@ -712,9 +717,11 @@ def _numbers_with_units(text: str) -> list[tuple[str, str | None]]:
         after = text[m.end():m.end() + 40]
         unit = next((name for name, rx in _UNIT_RE if re.match(rx, after, re.I)), None)
         rng = bool(re.match(r"\s*(?:-|–|to|and|or)\s*(?=\d)", after)) and unit is None
+        before = text[max(0, m.start() - 40):m.start()]
         if unit is None:
-            before = text[max(0, m.start() - 40):m.start()]
             unit = next((name for name, rx in _PRE_UNIT if re.search(rx, before, re.I)), None)
+        elif unit == "percent" and _BY_RATIO.search(before):    # "further ahead by 50%"
+            unit = "ratio"
         found.append([m.group(1), unit, rng])
     for i in range(len(found) - 2, -1, -1):          # a range takes the unit of its second number
         if found[i][2] and found[i + 1][1]:
@@ -791,6 +798,7 @@ def grounded_values(findings: dict, rule: dict | None = None) -> dict[str, list[
     _walk_numbers([v.get("possible_percentile"), v.get("likely_percentile")], pct)
     for r in adv.get("recommendation", []):
         _walk_numbers((r.get("target") or {}).get("pct"), pct)
+        _walk_numbers((r.get("target") or {}).get("pct"), sets["ratio"])        # "5 to 10 percent above it"
     m = (findings.get("quality") or {}).get("metrics") or {}
     for k in ("tracked_frames", "valid_leg_frames"):
         if isinstance(m.get(k), (int, float)):
@@ -1286,7 +1294,8 @@ def fact_table(findings: dict, rule: dict) -> dict[str, dict]:
                                                (sm.get("cadence_context") or {}).get("reference"),
                                                [[t.get("measured_spm"), t.get("low_spm"), t.get("high_spm")] for t in recs]],
                                percentile=[e.get("percentile"), e.get("percentile_range"),
-                                           [t.get("pct") for t in recs], STANDARD_PCT])
+                                           [t.get("pct") for t in recs], STANDARD_PCT],
+                               ratio=[t.get("pct") for t in recs])
             continue
         sg = signs.get(e["id"], {})
         unit = {"leg lengths": "ll", "degrees": "degrees"}.get(e.get("unit"), "any")

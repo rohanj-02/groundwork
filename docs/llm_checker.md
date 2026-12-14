@@ -43,7 +43,9 @@ sees. The engine's own text is ASCII.
 2. **Numbers:** every number in it, whether written as digits or words, equals a value of a cited fact, at the
    precision written and in the same unit. Every unit the checker recognises counts: percentile, percent, steps per
    minute, degrees, leg lengths, leg lengths per second, m/s, km/h, mph, m, cm, mm, inches, feet, kg, years, frames
-   (per second), landings or steps, seconds, milliseconds, pixels and signs. So "0.36 seconds" does not match a
+   (per second), landings or steps, seconds, milliseconds, pixels, signs, and ratios. A ratio is a percentage used
+   as a multiple ("90% further ahead", "77 percent lower", "by 50%"). The only fact that states one is the step-rate
+   cue's target ("5 to 10 percent above it"), so a percentile or its mirror cannot pass as a ratio. So "0.36 seconds" does not match a
    leg-length value, and "27 milliseconds" does not match a landing count. A unit is read on either side of its
    number, and when it is joined to it by a hyphen ("a 25-degree angle", "a 2.46-metre stride"): "a percentile of 5", "a step rate of 168", "a shin angle of 5" and "a percentage of 40" are checked as
    percentile, steps per minute, degrees and percent. A number with no unit must still be a value the cited fact
