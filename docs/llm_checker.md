@@ -40,8 +40,10 @@ any of these fails.
    precision written and in the same unit. Every unit the checker recognises counts: percentile, percent, steps per
    minute, degrees, leg lengths, leg lengths per second, m/s, km/h, mph, m, cm, mm, inches, feet, kg, years, frames
    (per second), landings or steps, seconds, milliseconds, pixels and signs. So "0.36 seconds" does not match a
-   leg-length value, and "27 milliseconds" does not match a landing count. A number with no unit must still belong to
-   a cited fact. So a number taken from a fact the sentence does not cite is rejected, even if it appears elsewhere
+   leg-length value, and "27 milliseconds" does not match a landing count. A unit is read on either side of its
+   number: "a percentile of 5", "a step rate of 168", "a shin angle of 5" and "a percentage of 40" are checked as
+   percentile, steps per minute, degrees and percent. A number with no unit must still be a value the cited fact
+   states. A value derived from one (a percentile's mirror, a length converted to cm) counts only in its own unit. So a number taken from a fact the sentence does not cite is rejected, even if it appears elsewhere
    in the findings. The verdict's "one of the two signs" makes 1 and 2 numbers of signs only, so they cannot be
    reused as "1 in 2 runners". A decimal
    written without its leading zero (".36") is read like "0.36". A digit the checker cannot read as a number, such

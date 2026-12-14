@@ -661,6 +661,14 @@ STRICT_UNITS = {name for name, _ in _UNIT_RE}
 # Kinds whose values count only when said in that unit: the verdict's "one of the two signs" makes 1 and 2 numbers
 # of signs, not numbers a unitless "1 in 2 runners" may use.
 COUNT_ONLY = {"signs"}
+# unit name -> regex matched right before a number, when none follows it: "a percentile of 5", "a step rate of 168"
+_PRE_FILL = r"(?:\s*[:=]|\s+(?:of|was|is|were|at|around|about|near|roughly|approximately|only|just))*\s*$"
+_PRE_UNIT = [
+    ("percentile", r"\b(?:percentile|centile)(?:\s+(?:rank(?:ing)?|score|value|position))?" + _PRE_FILL),
+    ("percent", r"(?:\bpercent(?:age)?|\bper\s+cent)" + _PRE_FILL),
+    ("spm", r"\b(?:step\s+rate|cadence|stride\s+rate|steps\s+per\s+minute)" + _PRE_FILL),
+    ("degrees", r"\b(?:angle|bend|flexion)" + _PRE_FILL),
+]
 # "0.36", "36" and ".36"; not the inner parts of "1.2.3" or a digit glued to a word ("s003")
 _NUM = re.compile(r"(?<![\w.])(\d*\.\d+|\d+(?:\.\d+)?)")
 
@@ -683,21 +691,24 @@ def _unread_numbers(text: str) -> list[str]:
 
 
 def _numbers_with_units(text: str) -> list[tuple[str, str | None]]:
-    """[(number as written, unit or None)], with ranges ('5 to 10 percent') sharing the second unit."""
+    """[(number as written, unit or None)]. The unit is read after the number ("5 percent"), or, if none follows,
+    right before it ("a percentile of 5"). A range shares a unit: "5 to 10 percent", "a percentile of 5 to 10"."""
     text = _words_to_digits(text)
     found = []
     for m in _NUM.finditer(text):
         after = text[m.end():m.end() + 40]
-        unit = None
-        for name, rx in _UNIT_RE:
-            if re.match(rx, after, re.I):
-                unit = name
-                break
-        rng = re.match(r"\s*(?:-|–|to|and|or)\s*(?=\d)", after)
-        found.append([m.group(1), unit, bool(rng) and unit is None])
+        unit = next((name for name, rx in _UNIT_RE if re.match(rx, after, re.I)), None)
+        rng = bool(re.match(r"\s*(?:-|–|to|and|or)\s*(?=\d)", after)) and unit is None
+        if unit is None:
+            before = text[max(0, m.start() - 40):m.start()]
+            unit = next((name for name, rx in _PRE_UNIT if re.search(rx, before, re.I)), None)
+        found.append([m.group(1), unit, rng])
     for i in range(len(found) - 2, -1, -1):          # a range takes the unit of its second number
         if found[i][2] and found[i + 1][1]:
             found[i][1] = found[i + 1][1]
+    for i in range(len(found) - 1):                   # or, unit first, of its first
+        if found[i][2] and found[i + 1][1] is None:
+            found[i + 1][1] = found[i][1]
     return [(n, u) for n, u, _ in found]
 
 
@@ -1116,12 +1127,15 @@ def _fact(about: str, **values) -> dict:
         vals[unit] = out
     for n, u in _numbers_with_units(about):
         vals.setdefault(u if u in STRICT_UNITS else "any", []).append(float(n))
+    # A number written with no unit may be any value the fact states, but not one derived from it: the mirror of a
+    # percentile and a length converted to cm count only in their own unit.
+    stated = [x for k, xs in vals.items() if k not in COUNT_ONLY for x in xs]
     if "percentile" in vals:
         # the mirror (100 - p) is a share of runners ("lower than 77% of runners"), never a percentile
         vals["percent"] = vals.get("percent", []) + vals["percentile"] + [100.0 - p for p in vals["percentile"]]
     if "m" in vals:
         vals["cm"] = vals.get("cm", []) + [100.0 * x for x in vals["m"]]
-    vals["any"] = [x for k, xs in vals.items() if k not in COUNT_ONLY for x in xs]
+    vals["any"] = stated
     return {"about": " ".join(about.split()), "values": vals}
 
 

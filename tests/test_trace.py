@@ -554,3 +554,76 @@ def test_a_correct_direction_still_passes(scenario, text, facts, rule):
     f = findings_for(scenario)
     assert f["verdict"]["level"] in ("not_detected", "possible")
     assert fb.trace(_verdict_reply(f, rule, text, facts=facts), f, rule) == []
+
+
+# ---------------------------------------------------------------- a unit before its number (cycle 2, finding 5)
+
+@pytest.mark.parametrize("text, expected", [
+    ("at a percentile of 5 among runners", [("5", "percentile")]),
+    ("at percentile 77", [("77", "percentile")]),
+    ("a percentile rank of 40", [("40", "percentile")]),
+    ("a percentile of 5 to 10", [("5", "percentile"), ("10", "percentile")]),
+    ("a percentage of 40", [("40", "percent")]),
+    ("a step rate of 168", [("168", "spm")]),
+    ("your cadence was about 170", [("170", "spm")]),
+    ("a shin angle of 5", [("5", "degrees")]),
+    ("a percentile of 0.36 leg lengths", [("0.36", "ll")]),          # a unit after the number still wins
+])
+def test_a_unit_is_read_on_either_side_of_its_number(text, expected):
+    assert fb._numbers_with_units(text) == expected
+
+
+def test_a_percentile_written_unit_first_cannot_be_the_mirror(s003, rule, monkeypatch):
+    reach = next(s for s in s003["verdict"]["signs"] if s["id"] == "reach_ic")
+    assert round(reach["percentile"]) == 95
+    text = "Your foot landed ahead of your hips at a percentile of 5 among reference runners."
+    base = [("Overstriding is possible in this clip.", ["verdict"])]
+    errs = fb.trace(_reply(*base, (text, ["reach"]), f=s003, rule=rule), s003, rule)
+    assert any("sentence 2: number not in the facts it cites: 5" in e for e in errs), errs
+    errs = fb.trace(_reply(*base, ("Your shin angle just after landing was at percentile 77.", ["shin"]), f=s003,
+                           rule=rule), s003, rule)
+    assert any("sentence 2: number not in the facts it cites: 77" in e for e in errs), errs
+
+
+def test_a_number_with_no_unit_matches_only_what_the_fact_states(s003, rule):
+    facts = fb.fact_table(s003, rule)
+    assert 5.0 in facts["reach"]["values"]["percent"]                 # "lower than 5% of runners" is fine
+    assert 5.0 not in facts["reach"]["values"]["any"]                 # a bare 5 is not the reach's mirror
+    st = facts["stride"]["values"]
+    assert all(x not in st["any"] for x in st["cm"])                  # nor a length converted to cm
+
+
+def test_no_percentile_is_accepted_unit_first_where_it_is_rejected_unit_last(rule):
+    """The reviewer's scan: sample clips at several settings and synthetic runners, every sign's mirror."""
+    import itertools
+
+    from conftest import FIXTURE_POSE
+    from gaitcoach.pose import PoseSeq
+    fact = {"reach_ic": ("reach", "Your foot landed ahead of your hips {}"),
+            "tibia_lr": ("shin", "Your shin angle just after landing was {}"),
+            "knee_flex_ic": ("knee", "Your knee bend at landing was {}")}
+
+    def cases():
+        for clip in ("s003", "s004", "s005", "s006"):
+            pose = PoseSeq.load(FIXTURE_POSE / f"{clip}.npz")
+            for sp, h in itertools.product((None, 2.5, 3.0, 3.5, 4.0), (None, 175.0)):
+                yield f"{clip} {sp} {h}", build_findings(pose, sp, h)[0]
+        for reach, sp in itertools.product((0.15, 0.22, 0.28, 0.33, 0.38, 0.45), (None, 3.0)):
+            yield f"synth {reach} {sp}", build_findings(make_runner(gait="treadmill", reach_ic=reach)[0], sp,
+                                                        175.0 if sp else None)[0]
+    bypass = []
+    for name, f in cases():
+        if f["verdict"]["level"] == "inconclusive":
+            continue
+        cue = fb.available_cue_ids(f, rule)[:1]
+        for s in f["verdict"]["signs"] + f["verdict"].get("supporting", []):
+            if s["id"] not in fact or s.get("percentile") is None:
+                continue
+            fid, tmpl = fact[s["id"]]
+            m = round(100 - s["percentile"])
+            a, b = tmpl.format(f"at the {m}th percentile."), tmpl.format(f"at a percentile of {m}.")
+            ea = fb.trace({"sentences": [{"text": a, "facts": [fid]}], "cue_ids": cue}, f, rule)
+            eb = fb.trace({"sentences": [{"text": b, "facts": [fid]}], "cue_ids": cue}, f, rule)
+            if ea and not eb:
+                bypass.append((name, s["id"], m))
+    assert bypass == []
