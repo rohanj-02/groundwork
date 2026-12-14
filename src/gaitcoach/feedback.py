@@ -926,21 +926,39 @@ SOFT_NEG = re.compile(r"\b(?:not|isn't|doesn't|don't) (?:necessarily|certain|sur
 # A negation clears "overstriding" only where it governs the word: directly before it ("no overstriding", "no clear
 # sign of overstriding", "did not detect overstriding") or as the predicate right after it ("overstriding was not
 # detected"). A negation elsewhere in the sentence ("No doubt, ...", "While no single sign stood out, ...") does not.
-_GOV_ADJ = r"(?:(?:clear|obvious|definite|strong|real|visible|single|consistent|marked)\s+)?"
-_GOV_OF = r"(?:(?:signs?|evidence|indications?|hints?)\s+(?:of|for)\s+)"
+#
+# The same statements may refer back to the verdict instead of naming it ("it was not detected", "no signs of it were
+# found") or count the signs ("neither sign was detected", "no clear signs were found"). These forms are the
+# allowlist: on a "not detected" clip, a sentence about the verdict may claim nothing outside them.
+_GOV_ADJ = r"(?:(?:clear|obvious|definite|strong|real|visible|single|consistent|marked|any)\s+)?"
+_GOV_OF = r"(?:(?:signs?|evidence|indications?|hints?|traces?)\s+(?:of|for)\s+)"
 _GOV_FOUND = r"(?:detected|found|seen|present|observed|identified|shown|evident|visible|indicated)"
+_GOV_IT = r"(?:it|this|that|them)\b"                                # the verdict, referred back to
+_GOV_BE = r"(?:was|were|is|are|has\s+been|have\s+been|had\s+been)"
+_GOV_BE_NOT = (r"(?:" + _GOV_BE + r"\s+(?:not|never)|wasn't|weren't|isn't|aren't|hasn't\s+been|haven't\s+been)\s+"
+               r"(?:clearly\s+|yet\s+)?" + _GOV_FOUND + r"\b")
+_GOV_COUNT0 = (r"\b(?:no|neither|none\s+of\s+(?:the|your)(?:\s+(?:two|2))?|not\s+(?:one|a\s+single))\s+"
+               r"(?:[a-z]+\s+)?signs?\b")                         # "neither sign", "no clear signs", "none of the signs"
 NEG_GOVERNS = re.compile(
-    r"(?:\b(?:found|finds|detected|detects|saw|sees|shows?|showed|there\s+(?:is|was))\s+)?"
+    r"(?:\b(?:found|finds|detected|detects|saw|sees|shows?|showed|there\s+(?:is|was|are|were))\s+)?"
     r"\b(?:no|without|nor)\s+" + _GOV_ADJ + _GOV_OF + r"?overstrid\w*"
     r"(?:\s+(?:was|were|is|has\s+been)\s+" + _GOV_FOUND + r"\b)?"
-    r"|\bnot\s+(?:a|any)\s+" + _GOV_ADJ + _GOV_OF + r"overstrid\w*"
+    r"|(?:\b(?:found|finds|detected|detects|saw|sees|shows?|showed|there\s+(?:is|was|are|were))\s+)?"
+    r"\b(?:no|without|nor)\s+" + _GOV_ADJ + _GOV_OF + _GOV_IT +
+    r"(?:\s+(?:was|were|is|are|has\s+been|have\s+been)\s+" + _GOV_FOUND + r"\b)?"
+    r"|\bnot\s+(?:a|any)\s+" + _GOV_ADJ + _GOV_OF + r"(?:overstrid\w*|" + _GOV_IT + r")"
     r"|\bnot\s+overstrid\w*"
-    r"|\boverstrid\w*\s+(?:was|were|is|has\s+been|had\s+been)\s+(?:not|never)\s+(?:clearly\s+)?" + _GOV_FOUND + r"\b"
-    r"|\boverstrid\w*\s+(?:wasn't|weren't|isn't|hasn't\s+been)\s+(?:clearly\s+)?" + _GOV_FOUND + r"\b"
+    r"|\boverstrid\w*\s+" + _GOV_BE_NOT +
+    r"|\b(?:it|this|they)\s+" + _GOV_BE_NOT +                      # "it was not detected"
+    r"|\b" + _GOV_OF + r"(?:overstrid\w*|" + _GOV_IT + r")\s+" + _GOV_BE_NOT +    # "signs of it were not found"
+    r"|" + _GOV_COUNT0 + r"(?:\s+of\s+(?:overstrid\w*|" + _GOV_IT + r"))?\s+(?:" + _GOV_BE + r"\s+)?(?:clearly\s+)?"
+    r"(?:" + _GOV_FOUND + r"\b|(?:suggests?|indicates?|shows?|points?\s+to)\s+(?:any\s+)?(?:overstrid\w*|"
+    + _GOV_IT + r"))"                                              # "neither sign was detected / suggests it"
     r"|\b(?:does|do|did)\s*(?:not|n't)\s+(?:clearly\s+)?(?:show|indicate|suggest|detect|find|see|point\s+(?:clearly\s+)?to)"
-    r"\s+(?:any\s+)?" + _GOV_OF + r"?overstrid\w*"
+    r"\s+(?:any\s+)?" + _GOV_ADJ + _GOV_OF + r"?(?:overstrid\w*|" + _GOV_IT + r")"
     r"|\bnot\s+enough(?:\s+on\s+its\s+own)?\s+to\s+point\s+to\s+overstrid\w*"
-    r"|\bnothing(?:\s+in\s+this\s+clip)?\s+points?\s+(?:clearly\s+)?to\s+overstrid\w*", re.I)
+    r"|\bnothing(?:\s+in\s+this\s+clip)?\s+points?\s+(?:clearly\s+)?to\s+overstrid\w*"
+    r"|\bnot\s+(?:been\s+)?detected\b|\bundetected\b", re.I)
 # On a refused clip, the mention must sit inside the could-not-be-judged statement itself.
 _JUDGED = r"(?:judged?|assess(?:ed)?|check(?:ed)?|tell|told|determined?|measured?)"
 CANT_JUDGE_GOVERNS = re.compile(
@@ -952,8 +970,20 @@ CANT_JUDGE_GOVERNS = re.compile(
     r"|\boverstrid\w*\s+(?:could\s+not|couldn't|cannot|can't)\s+be\s+" + _JUDGED + r"\b", re.I)
 # With nothing found (or judged), no claim of it may sit elsewhere in the sentence: "No overstriding was detected,
 # though it may be present", "This check covers overstriding only, and it found it", "It is not true that ..."
+_CLAIM_VERB = (r"(?:shows?|showed|shown|suggest\w*|indicat\w*|points?\s+to|pointed\s+to|hints?\s+at|hinted\s+at|"
+               r"reveal\w*|confirm\w*|demonstrat\w*|proves?|proved|proven|reflects?|reflected)")
 CLAIM_LEFT = re.compile(r"\b(?:may|might|could|possibl\w*|perhaps|maybe|likely|probabl\w*|suggest\w*|hint\w*|"
-                        r"appear\w*|seems?|seemed|found|detected|present|evident|visible)\b", re.I)
+                        r"appear\w*|seems?|seemed|found|detected|present|evident|visible|" + _CLAIM_VERB[3:-1] +
+                        r"|(?:signs?|evidence|indications?|traces?)\s+of)\b", re.I)
+# A claim about the verdict that refers back to it rather than naming it: "your foot landing suggests it", "signs of
+# it", "it is there". Such a sentence is about the verdict whatever it cites.
+PRONOUN_CLAIM = re.compile(r"\b" + _CLAIM_VERB + r"\s+(?:that\s+)?(?:it|this|them)\b"
+                           r"|\b(?:signs?|evidence|indications?|hints?|traces?)\s+of\s+(?:it|this|that|them)\b"
+                           r"|\b(?:it|this)\s+(?:is|was)\s+(?:\w+\s+)?(?:there|present|happening)\b", re.I)
+# On a judged clip, a statement that it was not judged: "this clip could not be judged", "the result is inconclusive"
+NOT_JUDGED = re.compile(r"\b(?:could\s+not|couldn't|cannot|can't|was\s+not|wasn't|(?:was\s+|is\s+)?not\s+possible\s+to|"
+                        r"unable\s+to|not\s+able\s+to)\s+(?:be\s+)?(?:judged?|assess(?:ed)?|determined?)\b"
+                        r"|\bno\s+(?:judge?ment|verdict|assessment)\b|\binconclusive\b|\bnot\s+judged\b", re.I)
 REVERSAL = re.compile(r"(?:\bnot|n't|\bnever)\s+(?:true|the\s+case|correct|accurate|right)\b|\buntrue\b|\bfalse\b",
                       re.I)
 
@@ -978,8 +1008,11 @@ HYPOTHETICAL = re.compile(r"\bwould\s+read\s+(?:from\s+)?" + _QUOTED_LEVEL + r"(
 CONTRAST = re.compile(r"\b(?:but|though|although|yet|however|still|nevertheless|nonetheless|except|which)\b")
 # "Verdict: overstriding is likely" is not a stated level: what follows "overstriding" is judged by the rules for
 # level words and mentions, like any other sentence.
-STATED_VERDICT = re.compile(r"\bverdict\b(?:\s+(?:for|of|on|in)\s+(?:this|the|your)\s+\w+)?\s*(?::|=|\bis\b|\bwas\b|"
-                            r"\bremains\b|\breads\b|\bof\b)\s*[\"']?\s*(?:an?\s+)?(not\s+detected|not_detected|"
+# "Verdict: X", "the verdict for this clip is X", "the verdict is: X", "the verdict here: X", "Result: X"
+STATED_VERDICT = re.compile(r"(?:\bverdict\b(?:\s+(?:for|of|on|in)\s+(?:this|the|your)\s+\w+)?"
+                            r"(?:\s+(?!(?:is|was|remains|reads|of)\b)[\w']+){0,2}?\s*(?::|=|\b(?:is|was)\b\s*:?|"
+                            r"\bremains\b|\breads\b|\bof\b)|\b(?:result|outcome)\s*[:=])"
+                            r"\s*[\"']?\s*(?:an?\s+)?(not\s+detected|not_detected|"
                             r"likely|possible|inconclusive|unlikely|probable|certain|definite|clear|positive|negative|"
                             r"none|no|yes|unclear)\b")
 VERDICT_WORD = {"likely": "likely", "probable": "likely", "possible": "possible", "not detected": "not_detected",
@@ -996,7 +1029,8 @@ def _verdict_errors(text: str, level: str, about: bool = False) -> list[str]:
     """Is the verdict worded as computed, in every sentence of `text` (normalised, lower case)?
 
     `about`: every sentence is about the verdict (trace() passes it for a sentence that cites the verdict fact), so
-    a pronoun sentence ("There is some, though.") is held to the same rules as one that names overstriding."""
+    a pronoun sentence ("There is some, though.", "Your foot landing suggests it.") is held to the same rules as one
+    that names overstriding. A sentence that refers back to the verdict with a claim (PRONOUN_CLAIM) is too."""
     errs = []
     nothing = level in ("not_detected", "inconclusive")
     for s in _sentences(text):
@@ -1020,9 +1054,11 @@ def _verdict_errors(text: str, level: str, about: bool = False) -> list[str]:
             # some", "Though there is some, no overstriding was detected")
             starts = {a for a, _ in spans}
             qualifies = any(len(s) - len(s[m.end():].lstrip(" ,")) not in starts for m in CONTRAST.finditer(rest))
+            # about the verdict, by name, by citation or by referring back: nothing may be claimed outside the
+            # allowlist of governing statements ("signs of it were found", "your foot landing suggests it")
+            claims = (mentions or about or PRONOUN_CLAIM.search(rest)) and CLAIM_LEFT.search(rest)
             bad = (any(not covered[i] for i in mentions)
-                   or LEVEL_WORD.search(rest) or HEDGE_SUBJECT.search(rest)
-                   or (mentions and CLAIM_LEFT.search(rest))
+                   or LEVEL_WORD.search(rest) or HEDGE_SUBJECT.search(rest) or claims
                    or (on_topic and (qualifies or REVERSAL.search(s)))
                    or (level == "inconclusive" and ASSERTS.search(s)))
             if bad:
@@ -1037,7 +1073,20 @@ def _verdict_errors(text: str, level: str, about: bool = False) -> list[str]:
                 errs.append("summary contradicts the verdict (possible, not unlikely)")
         if level == "likely" and _NOT_LIKELY.search(s):
             errs.append("summary contradicts the verdict (likely, not unlikely)")
+        # A judged clip is not stated as not detected or as not judged, in any words the checker reads as such
+        # ("it was not detected", "neither sign was found", "no clear signs were detected", "this clip could not be
+        # judged"), outside the engine's quoted hypotheticals.
+        if any(not hypothetical[m.start()] for m in NEG_GOVERNS.finditer(s)):
+            errs.append("summary contradicts the verdict (says no overstriding)")
+        if any(not hypothetical[m.start()] for m in NOT_JUDGED.finditer(s)):
+            errs.append(f"summary says the clip could not be judged (it is {level})")
         if not mentions:
+            # a claim that refers back to the verdict keeps its strength too: "your foot landing clearly shows it"
+            if PRONOUN_CLAIM.search(s) or (about and _ASSERTED.search(s)):
+                if level == "likely" and not HEDGE_LIKELY.search(s):
+                    errs.append("summary states overstriding as certain; the verdict is only likely")
+                elif level == "possible" and (ASSERT_LIKELY.search(s) or not HEDGE_POSSIBLE.search(s)):
+                    errs.append("summary drops the hedge; the verdict is only possible")
             continue
         neg_m = NEGATION.search(s)
         neg = bool(neg_m) and neg_m.start() < mentions[0]
@@ -1052,13 +1101,15 @@ def _verdict_errors(text: str, level: str, about: bool = False) -> list[str]:
             elif not neg and not HEDGE_POSSIBLE.search(s):
                 errs.append("summary drops the hedge; the verdict is only possible")
     return errs
+# a sentence citing the verdict that asserts something of it: "the signs clearly show it", "it is clearly there"
+_ASSERTED = re.compile(r"\b(?:" + _CLAIM_VERB[3:-1] + r"|found|detected|present|evident|visible|clearly|there)\b")
 # what the check covers, not what it found: "this check covers overstriding only"
 SCOPE = re.compile(r"\b(?:check|analysis)\s+(?:only\s+(?:covers|looks\s+(?:at|for)|checks\s+for)\s+overstrid\w*|"
                    r"(?:covers|looks\s+(?:at|for)|checks\s+for|is\s+about)\s+overstrid\w*\s+only)\b", re.I)
 ASSERTS = re.compile(r"\b(?:you(?:'re| are| were)? (?:\w+ )?overstrid|overstriding (?:is|was|seems|looks|appears)"
                      r"(?: to be)? (?:\w+ )?(?:likely|probable|possible|present|clear|visible|evident|happening|"
                      r"detected|there)|signs? of overstriding|you overstride|points? (?:\w+ )?to overstriding)", re.I)
-HEDGE_LIKELY = re.compile(r"\b(?:likely|probabl|signs?|suggest|points?|looks?|appears?|seems?|may|might|could|"
+HEDGE_LIKELY = re.compile(r"\b(?:likely|probabl\w*|signs?|suggest\w*|points?|looks?|appears?|seems?|may|might|could|"
                           r"pattern|consistent with)\b", re.I)
 HEDGE_POSSIBLE = re.compile(r"\b(?:possibl|may|might|could|perhaps|uncertain|unclear|mixed|some signs?|one sign|"
                             r"one of the|not (?:certain|clear|sure))", re.I)

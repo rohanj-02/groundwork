@@ -712,8 +712,7 @@ FAITHFUL = {
         ("This clip does not show overstriding.", ["verdict"]),
         ("This clip doesn't show any signs of overstriding.", ["verdict"]),
         ("There's no sign of overstriding in this clip.", ["verdict"]),
-        pytest.param("Neither sign suggests overstriding.", ["verdict"], marks=pytest.mark.xfail(
-            strict=True, reason="documented strictness: not one of the governed negations listed in check 7")),
+        ("Neither sign suggests overstriding.", ["verdict"]),     # a governed negation since cycle 4
         ("Your foot landing was not unusual, and your shin angle was lower than most runners.", ["reach", "shin"]),
         ("Your foot didn't land any further ahead of your hips than most reference runners.", ["reach"]),
         ("Your foot landing was typical, not further ahead than most runners.", ["reach"]),
@@ -943,6 +942,39 @@ VERDICT_EVERYWHERE = [
     ("overstride_entered", "The verdict is overstriding.", ["verdict"]),
     ("clean", "Verdict: overstriding.", ["verdict"]),
     ("front_view", "Verdict: overstriding.", ["verdict"]),
+    # a judged clip stated as not detected or not judged, in the other levels' own words (cycle 4, finding 1)
+    *[(sc, t, facts) for sc in ("overstride_entered", "overstride_estimated") for t, facts in [
+        ("It was not detected in this clip.", ["verdict"]),
+        ("The verdict is: not detected.", ["verdict"]),
+        ("The verdict here: not detected.", ["verdict"]),
+        ("Our verdict is that it was not detected.", ["verdict"]),
+        ("Result: not detected.", ["verdict"]),
+        ("The result is not detected.", ["verdict"]),
+        ("In the end, it was not detected.", ["verdict"]),
+        ("This clip could not be judged.", ["verdict"]),
+        ("The result is inconclusive.", ["verdict"]),
+        ("No clear signs were detected in this clip.", ["verdict"]),
+        ("Neither sign was detected in this clip.", ["verdict"]),
+        ("Neither sign was found in your running.", ["verdict", "reach", "shin"]),
+        ("Your foot and shin showed no signs of it.", ["verdict", "reach", "shin"]),
+        ("Neither sign suggests overstriding.", ["verdict"]),
+    ]],
+    ("overstride_entered", "The verdict here: possible.", ["verdict"]),
+    # a claim that refers back to the verdict without the word "overstriding" (cycle 4, finding 3)
+    ("clean", "Signs of it were found in this clip.", ["verdict"]),
+    ("clean", "There are signs of it in this clip.", ["verdict"]),
+    ("clean", "Your foot landing suggests it.", ["verdict", "reach"]),
+    ("clean", "Your foot landing points to it.", ["verdict", "reach"]),
+    ("clean", "Your foot landing shows signs of it.", ["verdict", "reach"]),
+    ("clean", "Your foot landing suggests it.", ["reach"]),
+    ("clean", "Your foot landing shows signs of it.", ["reach"]),
+    ("front_view", "Signs of it were found in this clip.", ["verdict"]),
+    ("front_view", "The signs were present in this clip.", ["verdict"]),
+    ("overstride_estimated", "Your foot landing clearly shows it.", ["verdict", "reach"]),
+    ("overstride_estimated", "The signs clearly show it in this clip.", ["verdict"]),
+    ("overstride_estimated", "It is clearly there, and both signs show it.", ["verdict"]),
+    ("overstride_estimated", "Your foot landing clearly shows it.", ["reach"]),
+    ("overstride_entered", "Your foot landing clearly shows it.", ["verdict", "reach"]),
 ]
 
 
@@ -967,6 +999,26 @@ def test_verdict_wording_is_checked_in_every_sentence(scenario, text, facts, rul
     ("overstride_entered", "Verdict: overstriding is likely.", ["verdict"]),
     ("overstride_estimated", "The verdict: overstriding is possible in this clip.", ["verdict"]),
     ("clean", "The verdict: overstriding was not detected in this clip.", ["verdict"]),
+    # the same words, on the clip they describe (cycle 4, findings 1 and 3)
+    ("clean", "It was not detected in this clip.", ["verdict"]),
+    ("clean", "The verdict is: not detected.", ["verdict"]),
+    ("clean", "The verdict here: not detected.", ["verdict"]),
+    ("clean", "Result: not detected.", ["verdict"]),
+    ("clean", "No signs of it were found in this clip.", ["verdict"]),
+    ("clean", "Signs of it were not found in this clip.", ["verdict"]),
+    ("clean", "Neither sign was detected in this clip.", ["verdict"]),
+    ("clean", "No clear signs were detected in this clip.", ["verdict"]),
+    ("clean", "Your foot and shin showed no signs of it.", ["verdict", "reach", "shin"]),
+    ("clean", "This clip does not show any signs of it.", ["verdict"]),
+    ("front_view", "This clip could not be judged.", ["verdict"]),
+    ("front_view", "The verdict here: inconclusive.", ["verdict"]),
+    ("overstride_entered", "The verdict here: likely.", ["verdict"]),
+    ("overstride_entered", "Your foot landing suggests it.", ["verdict", "reach"]),
+    ("overstride_entered", "Your foot landing suggests overstriding.", ["verdict", "reach"]),
+    ("overstride_entered", "You are probably overstriding.", ["verdict"]),
+    ("overstride_estimated", "Result: possible.", ["verdict"]),
+    ("overstride_estimated", "Your foot landing may show it.", ["verdict", "reach"]),
+    ("overstride_estimated", "The signs suggest it is possible.", ["verdict"]),
 ])
 def test_a_verdict_stated_as_computed_passes(scenario, text, facts, rule):
     f = findings_for(scenario)
