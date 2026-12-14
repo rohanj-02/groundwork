@@ -935,7 +935,9 @@ SOFT_NEG = re.compile(r"\b(?:not|isn't|doesn't|don't) (?:necessarily|certain|sur
 # allowlist: on a "not detected" clip, a sentence about the verdict may claim nothing outside them.
 _GOV_ADJ = r"(?:(?:clear|obvious|definite|strong|real|visible|single|consistent|marked|any)\s+)?"
 _GOV_OF = r"(?:(?:signs?|evidence|indications?|hints?|traces?)\s+(?:of|for)\s+)"
-_GOV_FOUND = r"(?:detected|found|seen|present|observed|identified|shown|evident|visible|indicated)"
+# not "found to be within the usual range" or "seen as usual": that introduces a direction phrase, read by that check
+_GOV_FOUND = (r"(?:detected|found|seen|present|observed|identified|shown|evident|visible|indicated)"
+              r"(?!\s+(?:to\s+(?:be|stand|sit|lie|fall)|as)\b)")
 _GOV_IT = r"(?:it|this|that|them)\b"                                # the verdict, referred back to
 _GOV_BE = r"(?:was|were|is|are|has\s+been|have\s+been|had\s+been)"
 _GOV_BE_NOT = (r"(?:" + _GOV_BE + r"\s+(?:not|never)|wasn't|weren't|isn't|aren't|hasn't\s+been|haven't\s+been)\s+"
@@ -1111,7 +1113,8 @@ def _verdict_errors(text: str, level: str, about: bool = False, readings: dict |
             # Nothing was found (or judged). Every mention of overstriding must sit inside a statement that says so
             # (or that says what the check covers); no level word or hedge may stand outside one; and a sentence
             # about the verdict may not go on to qualify it ("..., though there is some", "..., which ... shows").
-            governs = [CANT_JUDGE_GOVERNS, SCOPE, INABILITY] if level == "inconclusive" else [NEG_GOVERNS, SCOPE]
+            governs = [CANT_JUDGE_GOVERNS, SCOPE, INABILITY] if level == "inconclusive" else [NEG_GOVERNS, SCOPE,
+                                                                                               FOUND_USUAL]
             spans = [m.span() for rx in governs for m in rx.finditer(s)]
             covered = _mask(s, spans)
             rest = "".join(" " if covered[i] or hypothetical[i] else ch for i, ch in enumerate(s))
@@ -1186,6 +1189,10 @@ def _verdict_errors(text: str, level: str, about: bool = False, readings: dict |
     return errs
 # a sentence citing the verdict that asserts something of it: "the signs clearly show it", "it is clearly there"
 _ASSERTED = re.compile(r"\b(?:" + _CLAIM_VERB[3:-1] + r"|found|detected|present|evident|visible)\b")
+# On a "not detected" clip, a verb of finding whose complement is a usual or low direction phrase reports that phrase,
+# not overstriding: "both signs were found to be within the usual range", "the video shows both signs within it".
+FOUND_USUAL = re.compile(r"\b(?:found|seen|shown|shows?|showed|measured|observed)\b(?=(?:\s+[\w']+){0,4}?\s+(?:within|"
+                         r"usual|typical|normal|below\s+most|lower\s+than\s+most|closer\s+under)\b)")
 # what the check covers, not what it found: "this check covers overstriding only"
 SCOPE = re.compile(r"\b(?:check|analysis)\s+(?:only\s+(?:covers|looks\s+(?:at|for)|checks\s+for)\s+overstrid\w*|"
                    r"(?:covers|looks\s+(?:at|for)|checks\s+for|is\s+about)\s+overstrid\w*\s+only)\b", re.I)
@@ -1347,8 +1354,10 @@ def _direction_claims(c: str, count: tuple[int, int] | None = None) -> list[tupl
     out = []
     for rx, claim in _DIRECTION_RX + ([(DETECTED, "raised")] if count else []):
         for m in rx.finditer(c):
-            if rx is DETECTED and not (_AFTER_COUNT.fullmatch(c, count[1], m.start())
-                                       or _BEFORE_COUNT.fullmatch(c, m.end(), count[0])):
+            if rx is DETECTED and (not (_AFTER_COUNT.fullmatch(c, count[1], m.start())
+                                        or _BEFORE_COUNT.fullmatch(c, m.end(), count[0]))
+                                   # "found to be within the usual range": the phrase after it is the claim
+                                   or any(a >= m.end() for _, a, _ in out)):
                 continue
             if not any(seen[m.start():m.end()]):
                 seen[m.start():m.end()] = b"\x01" * (m.end() - m.start())

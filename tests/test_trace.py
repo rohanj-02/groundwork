@@ -1308,6 +1308,8 @@ COUNT_REJECTS = [
     ("overstride_entered", "Neither sign was detected in this clip.", ["verdict"]),
     ("overstride_entered", "No clear signs were detected in this clip.", ["verdict"]),
     ("overstride_estimated", "Both signs clearly show it.", ["verdict"]),
+    ("overstride_entered", "Both signs were found to be within the usual range.", ["verdict"]),
+    ("clean", "Both signs were found to stand out.", ["verdict"]),
 ]
 
 
@@ -1336,6 +1338,13 @@ def test_a_count_of_signs_must_match_the_clip(scenario, text, facts, rule):
     ("overstride_entered", "The signs stand out from reference runners.", ["verdict"]),
     ("overstride_entered", "Both signs were found in your running.", ["verdict"]),
     ("overstride_estimated", "One of your two signs stands out, so overstriding is possible.", ["verdict"]),
+    # a verb of finding followed by its own direction phrase takes that phrase (cycle 5, finding 10)
+    ("clean", "Both signs were found to be within the usual range.", ["verdict"]),
+    ("clean", "Both signs were measured and found to be within the usual range.", ["verdict"]),
+    ("clean", "Both signs were seen to be within the usual range.", ["verdict"]),
+    ("clean", "The video shows both signs within the usual range.", ["verdict"]),
+    ("overstride_entered", "Neither sign was found to be within the usual range.", ["verdict"]),
+    ("overstride_entered", "Both signs were found to stand out.", ["verdict"]),
 ])
 def test_a_true_count_of_signs_passes_whatever_it_cites(scenario, text, facts, rule):
     f = findings_for(scenario)
