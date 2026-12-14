@@ -104,7 +104,9 @@ sees. The engine's own text is ASCII.
    "too far ahead", "more than most" …), and one that does is not called usual ("usual", "typical", "within" …).
    The check is never skipped:
    - a negation that governs a direction phrase flips it: "not typical" claims raised, "did not stand out" claims
-     usual;
+     usual, and "neither your foot nor your shin stood out" says so of both. Emphatic forms affirm the phrase
+     instead: "not only higher than most", "nothing short of unusual", "no less unusual" and "couldn't be more
+     unusual" all claim raised;
    - a clause that names both signs is checked against each of them, so "your foot and shin both stood out" is
      rejected when only one does;
    - a clause whose subject is a count of signs ("both signs", "neither sign", "none of the signs", "only one of

@@ -1029,6 +1029,13 @@ USUAL = re.compile(r"\b(?:usual|typical|normal|within)\b", re.I)
 _DIR_NEG = re.compile(r"(?:\b(?:not|no|nothing|never|hardly|neither|nor|without)|n't)\s+(?:[\w']+\s+){0,2}$", re.I)
 SIGN_OF_FACT = {"reach": "reach_ic", "shin": "tibia_lr"}
 _DIR_WINDOW = 80
+# Emphatic forms that affirm the phrase after them: "not only higher than most", "nothing short of unusual",
+# "no less unusual", "couldn't be more unusual". Read before _DIR_NEG, which would otherwise flip them.
+_AFFIRM = re.compile(r"(?:\bnot\s+(?:only|just|merely|simply)|\bnothing\s+(?:short\s+of|but)|\bno\s+less(?:\s+than)?|"
+                     r"(?:\bcould\s+not|couldn't|\bcannot|can't)\s+(?:have\s+)?(?:be|been)\s+(?:any\s+)?more|"
+                     r"\bnever\s+more|\bnone\s+other\s+than)\s+(?:[\w']+\s+){0,3}$", re.I)
+# "neither X nor Y <phrase>": the phrase is negated for X and for Y
+_NEITHER_NOR = re.compile(r"\bneither\b(?:\s+[\w']+){1,6}?\s+nor(?:\s+[\w']+){1,6}?\s+$", re.I)
 
 
 def _mask(text: str, spans: list[tuple[int, int]]) -> bytearray:
@@ -1077,9 +1084,12 @@ def _direction_errors(text: str, status: dict[str, str], cited: list[str] = ()) 
             for rx, word in ((RAISED, "raised"), (USUAL, "usual")):
                 for m in rx.finditer(c):
                     lo = max(0, m.start() - _DIR_WINDOW)       # a bounded look back keeps this linear
-                    neg = _DIR_NEG.search(c[lo:m.start()])
-                    if neg:
-                        governing.append((lo + neg.start(), m.start()))
+                    before = c[lo:m.start()]
+                    affirm = _AFFIRM.search(before)
+                    neg = None if affirm else (_NEITHER_NOR.search(before) or _DIR_NEG.search(before))
+                    for g in (affirm, neg):
+                        if g:
+                            governing.append((lo + g.start(), m.start()))
                     by_q = bool(neg and q and q.start() <= lo + neg.start() < q.end())
                     claims.append((word if not neg else {"raised": "usual", "usual": "raised"}[word], word, by_q))
             if not claims or not (signs or q):

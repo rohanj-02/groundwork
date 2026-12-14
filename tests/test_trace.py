@@ -639,8 +639,7 @@ STRICT_CERTAIN = pytest.mark.xfail(strict=True, reason="documented strictness: '
                                                        "sentence does not cite")
 FAITHFUL = {
     "clean": [
-        pytest.param("Neither your foot position nor your shin angle stood out from reference runners.",
-                     ["reach", "shin"], marks=pytest.mark.xfail(strict=True, reason="cycle 3 finding 4")),
+        ("Neither your foot position nor your shin angle stood out from reference runners.", ["reach", "shin"]),
         ("None of the signs stood out from reference runners at this speed.", ["verdict"]),
         ("Your foot did not land unusually far ahead of your hips.", ["reach"]),
         ("Your foot landed within the usual distance ahead of your hips, at 0.26 leg lengths.", ["reach"]),
@@ -696,8 +695,7 @@ FAITHFUL = {
          ["reach", "shin"]),
         ("You are probably overstriding, since both signs stood out.", ["verdict"]),
         pytest.param("Overstriding is likely, though not certain, in this clip.", ["verdict"], marks=STRICT_CERTAIN),
-        pytest.param("Neither your foot position nor your shin angle was within the usual range.", ["reach", "shin"],
-                     marks=pytest.mark.xfail(strict=True, reason="cycle 3 finding 4")),
+        ("Neither your foot position nor your shin angle was within the usual range.", ["reach", "shin"]),
         ("Your foot landed 0.43 leg lengths ahead of your hips, which is not typical for runners at this speed.",
          ["reach"]),
         ("Your shin was at 9 degrees, not within the usual range.", ["shin"]),
@@ -929,5 +927,38 @@ def test_a_count_of_signs_must_match_the_clip(scenario, text, facts, rule):
     ("clean", "None of the signs stood out from reference runners at this speed.", ["verdict", "reach", "shin"]),
 ])
 def test_a_true_count_of_signs_passes_whatever_it_cites(scenario, text, facts, rule):
+    f = findings_for(scenario)
+    assert fb.trace(_in_context(f, rule, text, facts), f, rule) == []
+
+
+# ---------------------------------------------------------------- which way a negation points (cycle 3, finding 4)
+
+@pytest.mark.parametrize("scenario, text, facts", [
+    ("overstride_estimated", "Your shin angle just after landing was not only higher than most reference runners, but "
+                             "your foot also landed further ahead.", ["shin", "reach"]),
+    ("overstride_estimated", "Your shin angle just after landing was nothing short of unusual.", ["shin"]),
+    ("overstride_estimated", "Your shin angle just after landing couldn't be more unusual.", ["shin"]),
+    ("overstride_estimated", "Your shin angle just after landing was not just unusual.", ["shin"]),
+    ("overstride_estimated", "Your foot landed further ahead of your hips than most reference runners, and your shin "
+                             "angle was no less unusual.", ["reach", "shin"]),
+    ("clean", "Your foot landed not only well ahead of your hips but also ahead of most reference runners.", ["reach"]),
+    ("clean", "Your foot position was nothing short of unusual.", ["reach"]),
+    ("clean", "Your shin angle just after landing could not have been more unusual.", ["shin"]),
+])
+def test_an_emphatic_negation_affirms_the_direction(scenario, text, facts, rule):
+    f = findings_for(scenario)
+    errs = fb.trace(_in_context(f, rule, text, facts), f, rule)
+    assert any("stands out, but it does not" in e for e in errs), errs
+
+
+@pytest.mark.parametrize("scenario, text, facts", [
+    ("overstride_estimated", "Your foot landed not only well ahead of your hips but also further ahead than most "
+                             "runners.", ["reach"]),
+    ("overstride_estimated", "Your foot position was not at all usual.", ["reach"]),
+    ("clean", "Neither your foot position nor your shin angle stood out.", ["reach", "shin"]),
+    ("overstride_entered", "Neither your foot position nor your shin angle was within the usual range.",
+     ["reach", "shin"]),
+])
+def test_a_negation_read_the_right_way_round_passes(scenario, text, facts, rule):
     f = findings_for(scenario)
     assert fb.trace(_in_context(f, rule, text, facts), f, rule) == []
