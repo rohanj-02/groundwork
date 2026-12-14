@@ -63,18 +63,63 @@ def config_from(env: Mapping[str, str] = os.environ, provider: str | None = None
         if not asked:
             return None
         raise LLMConfigError(f"no model named for {name}: pass --llm MODEL or set {ENV_MODEL}")
-    key = env.get(ENV_KEY) or None
+    # A key sourced from a file saved with CRLF line endings ends in "\r": strip it. Anything else that cannot go
+    # in an HTTP header is refused here, because the transport's error would quote the header, key and all.
+    key = (env.get(ENV_KEY) or "").strip() or None
     if PROVIDERS[name]["needs_key"] and not key:
         raise LLMConfigError(f"{name} needs an API key: set {ENV_KEY} in the environment")
+    if PROVIDERS[name]["needs_key"] and not _HEADER_SAFE.fullmatch(key):
+        raise LLMConfigError(f"{ENV_KEY} holds a space, a control character or a non-ASCII character; set it to "
+                             "the key alone")
     base = (env.get(ENV_BASE) or PROVIDERS[name]["base_url"]).rstrip("/")
     return LLMConfig(name, model, base, key if PROVIDERS[name]["needs_key"] else None)
 
 
+_HEADER_SAFE = re.compile(r"[\x21-\x7e]+")          # printable ASCII, no spaces: what a key can be
+
+
+class LLMCallError(Exception):
+    """Stands in for an exception whose message held the key and could not be cleaned."""
+
+
+def _key_forms(key: str) -> list[str]:
+    """The key as an error message may show it: as set, stripped, or escaped ("...\\r", b'...'), longest first."""
+    forms = {key, key.strip(), repr(key)[1:-1], repr(key.encode("utf-8", "backslashreplace"))[2:-1]}
+    return sorted((f for f in forms if f.strip()), key=len, reverse=True)
+
+
 def _scrub(cfg: LLMConfig, e: Exception) -> Exception:
-    """The same exception with the key cut out of its message, whatever the server echoed back."""
-    if cfg.api_key and cfg.api_key in str(e):
-        e.args = tuple(str(a).replace(cfg.api_key, "[key]") for a in e.args) or ("[key]",)
+    """The same exception with the key cut out of its message, whatever the server or the transport quoted."""
+    if not cfg.api_key:
+        return e
+    forms = _key_forms(cfg.api_key)
+
+    def cut(text: str) -> str:
+        for f in forms:
+            text = text.replace(f, "[key]")
+        return text
+    if any(f in str(e) for f in forms) or any(f in str(a) for a in e.args for f in forms):
+        e.args = tuple(cut(str(a)) for a in e.args) or ("[key]",)
+        if any(f in str(e) for f in forms):               # a message not built from args
+            return LLMCallError(f"{type(e).__name__} (message withheld: it quoted the API key)")
     return e
+
+
+def describe_error(cfg: LLMConfig, e: Exception) -> str:
+    """One line for findings["feedback"]["rejected"] when a call fails.
+
+    For a hosted provider only the exception type and HTTP status are kept, plus the message of a reply that could
+    not be read (ValueError, KeyError and the like, which come from parsing the answer, not from the request):
+    a transport error can quote the request's headers, and they carry the key."""
+    name = type(e).__name__
+    if not cfg.hosted:
+        return f"{name}: {_scrub(cfg, e)}"[:200]
+    status = getattr(getattr(e, "response", None), "status_code", None)
+    if isinstance(status, int):
+        return f"{name}: HTTP {status}"
+    if isinstance(e, (ValueError, KeyError, IndexError, TypeError)):
+        return f"{name}: {_scrub(cfg, e)}"[:200]
+    return name
 
 
 def chat(cfg: LLMConfig, messages: list[dict], timeout: float = 120.0) -> str:

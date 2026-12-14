@@ -199,3 +199,55 @@ def test_cli_hosted_provider_without_key_is_a_usage_error(tmp_path, capsys, monk
         main(["analyze", str(tmp_path / "clip.mov"), "--llm", "some-model", "--llm-provider", "openai"])
     assert e.value.code == 2
     assert "GAITCOACH_LLM_API_KEY" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------- a key with a stray line ending (finding 6)
+
+def _header_error(value: str) -> httpx.LocalProtocolError:
+    """The error httpx raises for an illegal header value, built by h11 itself (no socket needed)."""
+    import h11
+    try:
+        h11.Request(method="POST", target="/v1/chat/completions", headers=[("Host", "llm.example"),
+                                                                           ("Authorization", value)])
+    except h11.LocalProtocolError as e:
+        return httpx.LocalProtocolError(str(e))
+    raise AssertionError("h11 accepted the header")
+
+
+@pytest.mark.parametrize("raw", [KEY + "\r", KEY + "\n", KEY + "\r\n", " " + KEY + " "])
+def test_a_key_read_from_a_crlf_file_is_stripped(raw):
+    env = {"GAITCOACH_LLM_PROVIDER": "openai", "GAITCOACH_LLM_MODEL": "m", "GAITCOACH_LLM_API_KEY": raw}
+    assert config_from(env).api_key == KEY
+
+
+@pytest.mark.parametrize("raw", [KEY[:10] + "\r" + KEY[10:], KEY[:10] + " " + KEY[10:], KEY + "é", "\r\n"])
+def test_a_key_that_cannot_be_a_header_value_is_refused_without_quoting_it(raw):
+    env = {"GAITCOACH_LLM_PROVIDER": "openai", "GAITCOACH_LLM_MODEL": "m", "GAITCOACH_LLM_API_KEY": raw}
+    with pytest.raises(LLMConfigError) as e:
+        config_from(env)
+    assert "GAITCOACH_LLM_API_KEY" in str(e.value) and KEY[:10] not in str(e.value) and "\n" not in str(e.value)
+
+
+@pytest.mark.parametrize("bad", ["\r", "\n"])
+def test_a_header_error_quoting_the_key_is_scrubbed(wire, bad):
+    cfg = LLMConfig("openai", "m", "https://llm.example/v1", KEY + bad)   # built directly, past config_from
+    err = _header_error(f"Bearer {KEY}{bad}")
+    assert KEY in str(err)                                              # h11 quotes it, escaped
+    wire(err)
+    with pytest.raises(httpx.LocalProtocolError) as e:
+        llm.chat(cfg, MSGS[1:2], timeout=5)
+    assert KEY not in str(e.value) and KEY[:12] not in str(e.value)
+
+
+def test_hosted_transport_errors_keep_only_their_type_and_status(wire, judged, rule):
+    cfg = LLMConfig("openai", "some-model", "https://llm.example/v1", KEY + "\r")
+    wire(_header_error(f"Bearer {KEY}\r"))
+    out = fb.llm_feedback(judged, rule, cfg)
+    assert out["source"] == "template" and out["rejected"] == [["LocalProtocolError"]]
+    assert KEY[:12] not in json.dumps(out)
+    wire(Resp({}, status=401))
+    assert fb.llm_feedback(judged, rule, cfg)["rejected"] == [["HTTPStatusError: HTTP 401"]]
+    wire(_openai("not json"))
+    assert fb.llm_feedback(judged, rule, cfg)["rejected"][0][0].startswith("ValueError: ")
+    f, _ = build_findings(make_runner(gait="treadmill", reach_ic=0.35)[0], speed_ms=3.0, llm_model=cfg)
+    assert KEY[:12] not in json.dumps(f)

@@ -167,8 +167,10 @@ uv run gaitcoach analyze data/clips/arellano2015_s003.mov    # or: uv run gaitco
 - **`openai`** speaks the OpenAI chat-completions format, so it also covers any server that offers that format: set
   `GAITCOACH_LLM_BASE_URL`, for example to a gateway or a local vLLM or llama.cpp server.
 - **`anthropic`** uses the Anthropic Messages API.
-- **Errors:** a hosted provider without a key or model stops at start with a usage error. The key is never written to
-  the findings, the report or an error message.
+- **Errors:** a hosted provider without a key or model stops at start with a usage error. Spaces and line endings
+  around the key (a `.env` file saved with CRLF endings) are removed; a key with a space, control character or
+  non-ASCII character inside it is refused at start. The key is never written to the findings, the report or an
+  error message: a failed call to a hosted provider is recorded by its error type and HTTP status only.
 - **What leaves the machine:** a hosted provider receives the prompt, which holds the findings' numbers and the
   engine's own sentences. It never receives the video or any frame. The CLI says so on stderr when a hosted provider
   is in use.

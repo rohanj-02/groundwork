@@ -1227,8 +1227,8 @@ def llm_feedback(findings: dict, rule: dict, cfg, timeout: float = 120.0) -> dic
         try:
             content = llm.chat(cfg, messages, timeout=timeout)
             reply = llm.reply_json(content)
-        except Exception as e:  # server down, bad JSON, timeout, refused key (llm.chat strips the key)
-            rejected.append([f"{type(e).__name__}: {e}"[:200]])
+        except Exception as e:  # server down, bad JSON, timeout, refused key (never quoted: see describe_error)
+            rejected.append([llm.describe_error(cfg, e)])
             break
         try:
             errs = trace(reply, findings, rule)
