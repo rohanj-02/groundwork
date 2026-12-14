@@ -1078,7 +1078,8 @@ VERDICT_EVERYWHERE = [
     ("overstride_entered", "Verdict (for this clip): possible.", ["verdict"]),
     ("overstride_entered", 'Across the middle half of your landings the signs would read from "possible" to "likely".',
      ["verdict"]),
-    ("clean", "The verdict, in short: likely.", ["verdict"]),
+    ("clean", "The verdict, in short: likely.", ["verdict"]),    ("overstride_estimated", "Overstriding is possible here, if not likely.", ["verdict"]),
+    ("overstride_estimated", "Overstriding is possible, if not likely, in this clip.", ["verdict"]),
 ]
 
 
@@ -1167,6 +1168,14 @@ def test_a_verdict_stated_as_computed_passes(scenario, text, facts, rule):
     ("clean", "My confidence in this measurement would be described as quite a bit higher than moderate: high."),
     ("overstride_entered", "Confidence in this result, for a single clip, is low."),
     ("overstride_entered", "Confidence in this result is not high."),            # the computed level, denied
+    # a level word in any form, and "X, if not Y", which states Y (cycle 5, finding 8)
+    ("clean", "Confidence: highest."),
+    ("clean", "Confidence in this result is the highest it can be."),
+    ("clean", "Confidence in this result is on the higher side."),
+    ("clean", "Confidence in this result is at its lowest."),
+    ("clean", "Confidence in this result is strong."),
+    ("clean", "Confidence in this result is moderate, if not high."),
+    ("front_view", "Confidence: highest."),
 ])
 def test_a_misstated_confidence_level_is_rejected(scenario, text, rule):
     f = findings_for(scenario)
@@ -1181,7 +1190,8 @@ def test_a_misstated_confidence_level_is_rejected(scenario, text, rule):
                                   "Confidence is moderate because the speed was estimated from the video.",
                                   "Confidence in this result, for a single clip, is moderate.",
                                   'Confidence: "moderate".', "Confidence in this result is moderate, not high.",
-                                  "Confidence in this result is not high; it is moderate."])
+                                  "Confidence in this result is not high; it is moderate.",
+                                  "Confidence in this result is moderate; entering your height would make it higher."])
 def test_a_confidence_level_stated_as_computed_passes(text, rule):
     f = findings_for("clean")
     assert f["advice"]["confidence"]["level"] == "moderate"

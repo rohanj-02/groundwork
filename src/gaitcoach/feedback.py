@@ -1072,7 +1072,8 @@ VERDICT_WORD = {"likely": "likely", "probable": "likely", "possible": "possible"
                 "not_detected": "not_detected", "negative": "not_detected", "none": "not_detected", "no": "not_detected",
                 "inconclusive": "inconclusive", "unclear": "inconclusive"}
 # on a "possible" clip, "likely" only where it is set aside: "possible rather than likely", "possible, not likely"
-_LIKELY_SET_ASIDE = re.compile(r"(?:rather\s+than|instead\s+of|short\s+of|less\s+than|but\s+not|than|not|nor)\s+"
+# "X, if not Y" states Y, the stronger claim: "possible, if not likely" is not "likely" set aside
+_LIKELY_SET_ASIDE = re.compile(r"(?:rather\s+than|instead\s+of|short\s+of|less\s+than|but\s+not|than|(?<!\bif\s)not|nor)\s+"
                                r"(?:(?:yet|quite|as|very|so|necessarily)\s+)?$")
 # on a "likely" clip, "possible" only where it is set aside: "likely, not just possible", "likely rather than possible"
 _POSSIBLE_SET_ASIDE = re.compile(r"(?:\bnot|n't|\brather\s+than|\binstead\s+of|\bmore\s+than|\bbeyond|\bthan|\bnor)\s+"
@@ -1188,8 +1189,11 @@ LOW_ACK = re.compile(r"\b(?:low confidence|uncertain\w*|tentative|rough|approxim
 # this result, for a single clip, is high", "in terms of confidence, this result rates high". A level word set aside
 # by a negation ("not high", "moderate rather than high", "higher than moderate") is not stated; set aside, the
 # computed level is denied.
-_LEVEL_WORD = re.compile(r"\b(low|moderate|medium|high)\b", re.I)
-_LEVEL_SET_ASIDE = re.compile(r"(?:\bnot|n't|\bnever|\bnor|\bneither|\brather\s+than|\binstead\s+of|\bthan)\s+"
+# a level in any form: "high", "highest", "on the higher side", "strong" (high), "weak" (low), "medium" (moderate)
+_LEVEL_WORD = re.compile(r"\b(?:(low|moderate|medium|high|strong|weak)(?:est)?|on\s+the\s+(high|low)(?:er)?\s+side)\b",
+                         re.I)
+_LEVEL_OF = {"low": "low", "weak": "low", "moderate": "moderate", "medium": "moderate", "high": "high", "strong": "high"}
+_LEVEL_SET_ASIDE = re.compile(r"(?:(?<!\bif\s)\bnot|n't|\bnever|\bnor|\bneither|\brather\s+than|\binstead\s+of|\bthan)\s+"
                               r"(?:(?:very|so|that|as|particularly|quite|too|especially|exactly)\s+)?$", re.I)
 
 
@@ -1200,7 +1204,7 @@ def _stated_confidence(text: str) -> tuple[list[str], list[str]]:
         if not TOPIC["confidence"].search(s):
             continue
         for m in _LEVEL_WORD.finditer(s):
-            w = m.group(1).lower().replace("medium", "moderate")
+            w = _LEVEL_OF[(m.group(1) or m.group(2)).lower()]
             (denied if _LEVEL_SET_ASIDE.search(s[max(0, m.start() - 30):m.start()]) else said).append(w)
     return said, denied
 SIGN_WORDS = {"reach_ic": re.compile(r"\b(?:foot|feet|reach\w*|ahead|in front)\b", re.I),
