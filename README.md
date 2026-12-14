@@ -51,8 +51,9 @@ flowchart LR
 - **Speed** comes from the treadmill setting if entered, otherwise from the lowest toe's speed in the video (plus or
   minus 10%). A speed estimated from video never yields "likely".
 - **Stride length** is belt speed times stride time (two steps), the treadmill definition, in metres and leg lengths.
-  Against force plates on 95 Fukuchi 2017 trials it is within ±0.5% for 80% of trials when the speed is entered, and
-  within −3% to +8% when the speed comes from the video ([stride.md](docs/validation/stride.md)). It is context, not
+  Against force plates on 95 Fukuchi 2017 trials it is within ±0.5% for 80% of trials when the speed is entered. When
+  the speed comes from the video it is within −3% to +8% if the height is entered, and about −8% to +10% with the
+  height assumed, which is the default ([stride.md](docs/validation/stride.md)). It is context, not
   part of the verdict.
 - **Reference runners:** the Running Injury Clinic dataset (327 healthy runners at self-selected speeds), continued along
   the speed trend of Fukuchi 2017 above its range. Distances are in leg lengths so runners of any height compare.
