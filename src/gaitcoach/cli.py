@@ -198,7 +198,8 @@ def main(argv: list[str] | None = None) -> int:
             os.close(saved)
             os.close(devnull)
         if problem is not None:
-            print(f"gaitcoach: {video}: {problem}", file=sys.stderr, flush=True)
+            where = f" (looked for {problem.where})" if getattr(problem, "where", None) else ""
+            print(f"gaitcoach: {video}: {problem}{where}", file=sys.stderr, flush=True)
             rc = 1
             continue
         (out_dir / "findings.json").write_text(json.dumps(f, indent=1))

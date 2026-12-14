@@ -152,7 +152,23 @@ def locate_runner(samples: list[list[tuple]], width: int, height: int, pad: floa
 
 
 class InputError(ValueError):
-    """A problem with the clip or the setup that one plain sentence explains (shown as is to the user)."""
+    """A problem with the clip or the setup that one plain sentence explains (shown as is to the user).
+
+    The sentence names no absolute path: the web app shows it to whoever uses the page. `where`, if set, is the
+    local path concerned, for the command line to add."""
+
+    def __init__(self, message: str, where: str | None = None):
+        super().__init__(message)
+        self.where = where
+
+
+_REPO = Path(__file__).resolve().parents[2]
+
+
+def _shown_path(path: Path) -> str:
+    """A path as a message may show it: relative to the repository, or the file name alone."""
+    p = Path(path).resolve()
+    return p.relative_to(_REPO).as_posix() if p.is_relative_to(_REPO) else p.name
 
 
 def _keep_at_most(inflight: set, limit: int) -> set:
@@ -191,9 +207,10 @@ def extract(video: Path, model: Path, capture_fps: float | None = None, timings:
     import mediapipe as mp
     from mediapipe.tasks.python import BaseOptions, vision
 
-    # Messages name no paths: the web app shows them as they are.
+    # Messages name no absolute paths: the web app shows them as they are.
     if not Path(model).is_file():
-        raise InputError(f"pose model not found at {model}; download it as shown in the README (\"From a video\")")
+        raise InputError(f"pose model not found ({_shown_path(model)}); download it as shown in the README "
+                         "(\"From a video\")", where=str(model))
     if not Path(video).is_file():
         raise InputError("no such file")
     cap = cv2.VideoCapture(str(video))

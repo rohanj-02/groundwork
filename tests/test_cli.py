@@ -189,3 +189,13 @@ def test_main_reports_unusable_input_in_one_line_and_carries_on(tmp_path, monkey
     err = capsys.readouterr().err
     assert "bad.mov: this file could not be read as a video" in err and "Traceback" not in err
     assert (tmp_path / "o" / "good" / "report.md").is_file()
+
+
+def test_cli_says_where_it_looked_for_a_missing_pose_model(tmp_path, monkeypatch, capsys):
+    from gaitcoach import pose
+    missing = tmp_path / "models" / "pose_landmarker_heavy.task"
+    monkeypatch.setattr(pipeline, "extract", lambda video, model, capture_fps=None: pose.extract(video, missing))
+    (tmp_path / "a.mov").write_bytes(b"x")
+    rc = cli.main(["analyze", str(tmp_path / "a.mov"), "--out", str(tmp_path / "o")])
+    err = capsys.readouterr().err
+    assert rc == 1 and "pose model not found" in err and str(missing) in err and "Traceback" not in err

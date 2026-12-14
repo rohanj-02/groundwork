@@ -159,3 +159,21 @@ def test_back_pressure_waits_without_spinning(monkeypatch):
             assert sum(not f.done() for f in inflight) <= limit
     assert len(calls) <= n                     # at most one wait per submission (the spinning loop made thousands)
 
+
+# ---------------------------------------------------------------- the missing-model message (finding 9)
+
+def test_a_missing_model_is_named_without_its_absolute_path(tmp_path):
+    video = tmp_path / "clip.mov"
+    video.write_bytes(b"x")
+    missing = tmp_path / "home" / "someuser" / "groundwork" / "models" / "pose_landmarker_heavy.task"
+    with pytest.raises(InputError, match="pose model not found.*README") as e:
+        extract(video, missing)
+    assert str(tmp_path) not in str(e.value) and "someuser" not in str(e.value)  # the web app shows this text
+    assert "pose_landmarker_heavy.task" in str(e.value)
+    assert e.value.where == str(missing)                                         # for the CLI to show
+
+
+def test_the_default_model_is_named_relative_to_the_repo():
+    from gaitcoach.pipeline import DEFAULT_MODEL
+    from gaitcoach.pose import _shown_path
+    assert _shown_path(DEFAULT_MODEL) == "models/pose_landmarker_heavy.task"

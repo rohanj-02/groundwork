@@ -439,3 +439,14 @@ def test_a_name_given_to_host_is_accepted(site, monkeypatch):
     r = request("POST", "/api/analyze_sample?clip=demo_s123.mov",
                 headers={"Host": "mymac.local:8642", "Origin": "http://mymac.local:8642"})
     assert r.status == 200
+
+
+def test_a_missing_pose_model_is_reported_without_a_server_path(site, monkeypatch, tmp_path):
+    from gaitcoach import pose
+    missing = tmp_path / "home" / "someuser" / "groundwork" / "models" / "pose_landmarker_heavy.task"
+    monkeypatch.setattr(pipeline, "extract", lambda video, model, capture_fps=None: pose.extract(video, missing))
+    job = request("POST", "/api/analyze?name=a.mov", body=b"abc").json()["job"]
+    wait_for_jobs()
+    err = request("GET", f"/api/jobs/{job}").json()["error"]
+    assert err.startswith("Pose model not found") and "README" in err
+    assert str(tmp_path) not in err and "someuser" not in err
