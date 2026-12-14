@@ -110,7 +110,10 @@ sees. The engine's own text is ASCII.
    - a clause that names no sign is checked against the signs its sentence cites;
    - a negation in the clause that governs neither a direction phrase nor the verdict leaves the direction unclear
      ("It is not true that your foot landed within the usual range"), and the sentence is rejected.
-9. The confidence level is stated as computed, is not overstated, and a low confidence is acknowledged.
+9. The confidence level is stated as computed, is not overstated, and a low confidence is acknowledged. A level is
+   read however it is put: "high confidence", "Confidence: high", "confidence in this result is rated (as) high",
+   "the confidence level for this clip is high". It is the first level word within eight words after "confidence",
+   up to the end of the clause. On a refused clip, which has no confidence level, stating one is rejected.
 10. The text is at most 700 characters, in at most 12 sentences, each citing at most 12 facts, with at most 8 cue
     ids. These limits are checked first, before any other rule, so checking time stays small whatever a model sends;
     every check after them is linear in the length of the text. The model is also asked for at most 1,024 tokens

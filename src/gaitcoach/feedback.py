@@ -1005,8 +1005,21 @@ OVERCONFIDENT = re.compile(r"\b(?:high|strong|good|great|full|complete) (?:confi
                            r"accurate|precise|robust) (?:result|measurement|reading|finding)s?\b|\bconfident\b", re.I)
 LOW_ACK = re.compile(r"\b(?:low confidence|uncertain\w*|tentative|rough|approximate\w*|estimated|caution\w*|not (?:very )?"
                      r"sure|less sure|limited)\b", re.I)
-STATED_LEVEL = re.compile(r"\b(low|moderate|medium|high) confidence\b|\bconfidence\b[^.]{0,25}\b(?:is|was)\s+"
-                          r"(low|moderate|medium|high)\b", re.I)
+# A confidence level is read wherever it is put: "high confidence", "Confidence: high", "confidence in this result
+# is rated (as) high", "the confidence level for this clip is high". The first level word within eight words after
+# "confidence", up to the end of the clause, is the one stated.
+_CONF_BEFORE = re.compile(r"\b(low|moderate|medium|high)\s+confiden", re.I)
+_CONF_AFTER = re.compile(r"\bconfiden\w*((?:[\s:=\-]+[\w']+){1,8})", re.I)
+_LEVEL_WORD = re.compile(r"\b(low|moderate|medium|high)\b", re.I)
+
+
+def _stated_confidence(text: str) -> list[str]:
+    said = [m.group(1) for m in _CONF_BEFORE.finditer(text)]
+    for m in _CONF_AFTER.finditer(text):
+        w = _LEVEL_WORD.search(m.group(1))
+        if w:
+            said.append(w.group(1))
+    return [w.lower().replace("medium", "moderate") for w in said]
 SIGN_WORDS = {"reach_ic": re.compile(r"\b(?:foot|feet|reach\w*|ahead|in front)\b", re.I),
               "tibia_lr": re.compile(r"\b(?:shin|tibia|lower leg)\b", re.I)}
 RAISED = re.compile(r"\b(?:unusual\w*|stands? out|stood out|higher than most|further ahead|more extended|well above|"
@@ -1141,16 +1154,17 @@ def validate(reply: dict, findings: dict, rule: dict) -> list[str]:
 
     # confidence, in the same strength
     conf = (adv.get("confidence") or {}).get("level")
+    stated = _stated_confidence(low)
     if conf:
         if conf != "high" and OVERCONFIDENT.search(low):
             errs.append(f"summary overstates confidence (confidence is {conf})")
-        for m in STATED_LEVEL.finditer(low):
-            stated = (m.group(1) or m.group(2)).replace("medium", "moderate")
-            if stated != conf:
-                errs.append(f"summary misstates confidence as {stated} (it is {conf})")
-        if conf == "low" and not LOW_ACK.search(low) and not any(
-                (m.group(1) or m.group(2)) == "low" for m in STATED_LEVEL.finditer(low)):
+        for said in stated:
+            if said != conf:
+                errs.append(f"summary misstates confidence as {said} (it is {conf})")
+        if conf == "low" and not LOW_ACK.search(low) and "low" not in stated:
             errs.append("summary drops the low-confidence caveat")
+    elif stated or OVERCONFIDENT.search(low):
+        errs.append("summary states a confidence level, but this clip was not judged")
     return list(dict.fromkeys(errs))
 
 

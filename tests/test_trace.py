@@ -868,3 +868,31 @@ def test_verdict_wording_is_checked_in_every_sentence(scenario, text, facts, rul
 def test_a_verdict_stated_as_computed_passes(scenario, text, facts, rule):
     f = findings_for(scenario)
     assert fb.trace(_in_context(f, rule, text, facts), f, rule) == []
+
+
+# ---------------------------------------------------------------- the confidence level, however it is put (finding 3)
+
+@pytest.mark.parametrize("scenario, text", [
+    ("clean", "Confidence: high."),
+    ("clean", "Confidence in this result: high."),
+    ("clean", "Confidence in this result is rated high."),
+    ("clean", "The confidence level for this clip is rated as high."),
+    ("clean", "Confidence - low."),
+    ("clean", "This is a high-confidence result."),
+    ("front_view", "Confidence: high."),                       # a refused clip has no confidence level
+])
+def test_a_misstated_confidence_level_is_rejected(scenario, text, rule):
+    f = findings_for(scenario)
+    errs = fb.trace(_reply((HEADLINE[f["verdict"]["level"]], ["verdict"]), (text, ["confidence"]), f=f, rule=rule),
+                    f, rule)
+    assert any("confidence" in e and ("misstates" in e or "not judged" in e or "overstates" in e) for e in errs), errs
+
+
+@pytest.mark.parametrize("text", ["Confidence: moderate.", "Confidence in this result is rated moderate.",
+                                  "The confidence level for this clip is moderate.",
+                                  "Confidence is moderate because the speed was estimated from the video."])
+def test_a_confidence_level_stated_as_computed_passes(text, rule):
+    f = findings_for("clean")
+    assert f["advice"]["confidence"]["level"] == "moderate"
+    assert fb.trace(_reply((HEADLINE["not_detected"], ["verdict"]), (text, ["confidence"]), f=f, rule=rule),
+                    f, rule) == []
