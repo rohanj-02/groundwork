@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeContact, contactMarks, frameAt, SPEEDS } from "./playback.js";
+import { activeContact, contactMarks, frameAt, SPEEDS, timeOfFrame } from "./playback.js";
 
 describe("playback", () => {
   it("maps time to a frame and loops", () => {
@@ -9,6 +9,18 @@ describe("playback", () => {
     expect(frameAt(10.5, 30, 300)).toBe(15);
     expect(frameAt(-0.1, 30, 300)).toBe(297);
     expect(frameAt(1, 30, 0)).toBe(0);
+  });
+
+  it("seeking to a frame shows that frame, at any frame rate", () => {
+    // f / fps can come out a hair under f once multiplied back, and floor() then showed frame f - 1: on s003
+    // (29.974 fps) ArrowRight on the timeline could not get past frame 120.
+    const missed = [];
+    for (const fps of [25, 29.97, 29.974009900990097, 30, 59.94, 60, 240]) {
+      const n = Math.round(fps * 12);
+      for (let f = 0; f < n; f++) if (frameAt(timeOfFrame(f, fps), fps, n) !== f) missed.push(`${fps}:${f}`);
+    }
+    expect(missed).toEqual([]);
+    expect(frameAt(timeOfFrame(121, 29.974009900990097), 29.974009900990097, 299)).toBe(121);
   });
 
   it("offers slow motion", () => {

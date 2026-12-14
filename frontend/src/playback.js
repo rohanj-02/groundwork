@@ -9,6 +9,12 @@ export function frameAt(t, fps, n) {
   return ((f % n) + n) % n;
 }
 
+// The time to seek to for frame f: its middle. f / fps sits exactly on the boundary with frame f - 1, and the
+// rounding of f / fps * fps then decides which frame frameAt shows.
+export function timeOfFrame(f, fps) {
+  return (f + 0.5) / fps;
+}
+
 export function contactMarks(contacts, fps, n) {
   return (contacts || []).map((c) => {
     const frame = Math.max(0, Math.min(n - 1, Math.round(c.t * fps)));

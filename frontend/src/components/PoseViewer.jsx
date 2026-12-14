@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { activeContact, contactMarks, frameAt, SPEEDS } from "../playback.js";
+import { activeContact, contactMarks, frameAt, SPEEDS, timeOfFrame } from "../playback.js";
 import { BONES, sceneMeta, sideOf, toScene } from "../skeleton.js";
 
 const COLOR = { left: "#4cc4ba", right: "#a892f5", mid: "#e7ebe9", reach: "#ffb347", plumb: "#ffffff" };
@@ -204,7 +204,7 @@ export default function PoseViewer({ pose, beltSpeed }) {
     );
   }
   const hit = activeContact(frame, marks, pose.fps);
-  const seek = (f) => { live.current.seek = f / pose.fps; setPlaying(false); };
+  const seek = (f) => { live.current.seek = timeOfFrame(f, pose.fps); setPlaying(false); };
   return (
     <div className="replay">
       <div className="canvas" ref={mount}>
