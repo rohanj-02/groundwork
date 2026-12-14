@@ -1316,6 +1316,49 @@ def test_a_share_of_runners_still_passes(text, possible, rule):
     assert fb.trace(_reply(*BASE, (text, ["reach"]), f=possible, rule=rule), possible, rule) == []
 
 
+# A share of runners is a percentile said the other way: "higher than N% of reference runners" says the value is at
+# or above the Nth percentile, "lower than N%" at or below the (100 - N)th. It is checked against the computed
+# percentile, in both directions (cycle 5, finding 2).
+SHARE_REJECTS = [
+    ("s003", "Your shin angle just after landing was higher than 77% of reference runners.", ["shin"]),
+    ("s003", "Your shin angle just after landing was higher than 75% of reference runners.", ["shin"]),
+    ("clean", "Your shin angle just after landing was higher than 95% of reference runners.", ["shin"]),
+    ("clean", "Your shin angle just after landing was steeper than 95% of reference runners.", ["shin"]),
+    ("clean", "Your shin angle just after landing was in the top 5% of reference runners.", ["shin"]),
+    ("overstride_entered", "Your shin angle just after landing was lower than 95% of reference runners.", ["shin"]),
+    ("overstride_entered", "Your foot landed less far ahead of your hips than 95% of reference runners.", ["reach"]),
+    ("overstride_entered", "Your shin angle just after landing was in the bottom 5% of reference runners.", ["shin"]),
+    ("overstride_entered", "Your knee was more bent at landing than 90% of reference runners.", ["knee"]),
+    ("clean", "Your step rate was higher than 90% of reference runners.", ["step_rate"]),
+]
+SHARE_PASSES = [
+    ("s003", "Your shin angle just after landing was lower than 77% of reference runners.", ["shin"]),
+    ("clean", "Your shin angle just after landing was lower than 95% of reference runners.", ["shin"]),
+    ("clean", "Your shin angle just after landing was in the bottom 5% of reference runners.", ["shin"]),
+    ("overstride_entered", "Your foot landed further ahead of your hips than at least 95% of reference runners.",
+     ["reach"]),
+    ("overstride_entered", "Your shin was more extended just after landing than 95% of reference runners.", ["shin"]),
+    ("overstride_entered", "Your knee was straighter at landing than 90% of reference runners.", ["knee"]),
+]
+
+
+def _share_findings(scenario, s003):
+    return s003 if scenario == "s003" else findings_for(scenario)
+
+
+@pytest.mark.parametrize("scenario, text, facts", SHARE_REJECTS)
+def test_a_share_of_runners_is_checked_against_the_percentile(scenario, text, facts, s003, rule):
+    f = _share_findings(scenario, s003)
+    errs = fb.trace(_in_context(f, rule, text, facts), f, rule)
+    assert any("% of reference runners, but" in e for e in errs), errs
+
+
+@pytest.mark.parametrize("scenario, text, facts", SHARE_PASSES)
+def test_a_share_of_runners_true_of_the_clip_passes(scenario, text, facts, s003, rule):
+    f = _share_findings(scenario, s003)
+    assert fb.trace(_in_context(f, rule, text, facts), f, rule) == []
+
+
 def test_the_step_rate_cues_own_ratio_traces(rule):
     """The one ratio a fact states: the step-rate cue's 5 to 10 percent."""
     import test_advice

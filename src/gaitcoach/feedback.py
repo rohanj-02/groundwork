@@ -1334,6 +1334,78 @@ def _direction_errors(text: str, status: dict[str, str], cited: list[str] = ()) 
     return errs
 
 
+# A share of runners is a percentile said the other way: "higher than (at least) N% of reference runners" puts the
+# value at or above the Nth percentile, "lower than N%" at or below the (100 - N)th, "in the top N%" at or above the
+# (100 - N)th, "in the bottom N%" at or below the Nth. "only", "under" or "at most" before N bound it the other way.
+_HIGHER = r"(?:higher|more|further|farther|greater|larger|bigger|steeper|longer|faster|quicker)"
+_LOWER = r"(?:lower|less|smaller|shorter|closer|nearer|straighter|slower)"
+_PCT = r"(\d+(?:\.\d+)?)\s*(?:%|percent\b|per\s+cent\b)"
+SHARE = re.compile(r"\b(?:(" + _HIGHER + r")|(" + _LOWER + r"))\b((?:\s+[\w']+){0,6}?)\s+than\s+"
+                   r"(?:(only|just|under|fewer\s+than|less\s+than|at\s+most)\s+|(?:at\s+least|over|more\s+than|nearly|"
+                   r"almost|about|around|roughly|approximately|some)\s+)?" + _PCT + r"\s+of\b"
+                   r"|\bin\s+the\s+(?:(top|highest)|(bottom|lowest))\s+" + _PCT, re.I)
+SHARE_SUBJECTS = ("reach", "shin", "knee", "step_rate")       # facts with a percentile among reference runners
+_SHARE_NAME = {"reach": "foot ahead of hip", "shin": "shin angle", "knee": "knee bend", "step_rate": "step rate"}
+
+
+def _percentile_band(values: list) -> tuple[float, float] | None:
+    """The interval a measurement's percentile may lie in: its computed values (best estimate, the ends of the speed
+    range), widened to 0 or 100 where the engine clips it ("below the 5th", "above the 95th")."""
+    xs = []
+    _walk_numbers(values, xs)
+    if not xs:
+        return None
+    lo, hi = min(xs), max(xs)
+    return (0.0 if lo <= 5 else lo, 100.0 if hi >= 95 else hi)
+
+
+def share_percentiles(findings: dict) -> dict[str, tuple[float, float]]:
+    """Fact id -> the interval its percentile lies in, for the facts a share of runners can describe."""
+    out = {}
+    signs = {s["id"]: s for s in (findings.get("verdict") or {}).get("signs", [])}
+    for e in (findings.get("advice") or {}).get("evidence", []):
+        fid = EVIDENCE_FACT.get(e["id"])
+        if fid not in SHARE_SUBJECTS:
+            continue
+        sg = signs.get(e["id"], {})
+        band = _percentile_band([e.get("percentile"), e.get("percentile_range"), sg.get("percentile"),
+                                 list((sg.get("percentile_at_speed_ends") or {}).values()), sg.get("percentile_range")])
+        if band:
+            out[fid] = band
+    return out
+
+
+def _share_errors(text: str, pcts: dict[str, tuple[float, float]], cited: list[str] = ()) -> list[str]:
+    """Is every share of runners true of the measurement it describes? The measurement is the one its clause names,
+    or, with none named, the ones its sentence cites. "more than 95% of runners" (a quantifier, with nothing
+    between "more" and "than") is not a share of this kind."""
+    errs = []
+    for sent in _sentences(text.lower()):
+        for c in _clauses(sent):
+            for m in SHARE.finditer(c):
+                if m.group(1) and m.group(1).lower() in ("more", "less") and not m.group(3):
+                    continue
+                named = [fid for fid in SHARE_SUBJECTS if fid in pcts and TOPIC[fid].search(c)]
+                subjects = named or [fid for fid in cited if fid in pcts]
+                if m.group(5) is not None:                         # higher / lower than N% of
+                    n, high, upper = float(m.group(5)), bool(m.group(1)), bool(m.group(4))
+                    word = f"{(m.group(1) or m.group(2)).lower()} than {m.group(5)}%"
+                else:          # in the top N%: at or above the (100 - N)th; in the bottom N%: at or below the Nth
+                    n, high, upper = 100.0 - float(m.group(8)), bool(m.group(6)), False
+                    word = f"in the {(m.group(6) or m.group(7)).lower()} {m.group(8)}%"
+                for fid in subjects:
+                    lo, hi = pcts[fid]
+                    if high:     # percentile >= n (or, with "only", <= n)
+                        ok = lo <= n + 1 if upper else hi >= n - 1
+                    else:        # percentile <= 100 - n (or, with "only", >= 100 - n)
+                        ok = hi >= 100 - n - 1 if upper else lo <= 100 - n + 1
+                    if not ok:
+                        where = f"{lo:.0f}th" if round(lo) == round(hi) else f"{lo:.0f}th to {hi:.0f}th"
+                        errs.append(f"summary says the {_SHARE_NAME[fid]} is {word} of reference runners, but it is "
+                                    f"at the {where} percentile")
+    return errs
+
+
 def _sentences(text: str) -> list[str]:
     return [s for s in re.split(r"(?<=[.!?;])\s+", text) if s.strip()]
 
@@ -1405,8 +1477,9 @@ def validate(reply: dict, findings: dict, rule: dict) -> list[str]:
     # the verdict, in the same strength, in every sentence
     errs += _verdict_errors(low, level)
 
-    # what each sign showed
+    # what each sign showed, and every share of runners
     errs += _direction_errors(low, _sign_statuses(findings))
+    errs += _share_errors(low, share_percentiles({**findings, "advice": adv}))
 
     # confidence, in the same strength
     conf = (adv.get("confidence") or {}).get("level")
@@ -1549,7 +1622,7 @@ def _states(text: str, fid: str, fact: dict) -> bool:
 
 
 def _trace_sentence(n: int, text: str, ids: list[str], facts: dict, status: dict | None = None,
-                    level: str | None = None) -> list[str]:
+                    level: str | None = None, pcts: dict | None = None) -> list[str]:
     text = _normalise(text)
     if not ids:
         return [f"sentence {n} cites no facts"]
@@ -1575,6 +1648,7 @@ def _trace_sentence(n: int, text: str, ids: list[str], facts: dict, status: dict
         errs.append(f"sentence {n} does not state any fact it cites ({', '.join(ids)})")
     # a direction phrase with no sign named in its clause speaks of the signs this sentence cites
     errs += _direction_errors(text, status or {}, [SIGN_OF_FACT[i] for i in ids if i in SIGN_OF_FACT])
+    errs += _share_errors(text, pcts or {}, ids)
     if level and "verdict" in ids:                    # whatever words it uses, a sentence citing the verdict is about it
         errs += _verdict_errors(text.lower(), level, about=True)
     return errs
@@ -1602,6 +1676,7 @@ def trace(reply, findings: dict, rule: dict) -> list[str]:
         return ["summary too long"]
     facts = fact_table({**findings, "advice": findings.get("advice") or advice(findings, rule)}, rule)
     status = _sign_statuses(findings)
+    pcts = share_percentiles({**findings, "advice": findings.get("advice") or advice(findings, rule)})
     errs, texts = [], []
     for n, s in enumerate(sents, 1):
         if not isinstance(s, dict) or not isinstance(s.get("text"), str) or not s["text"].strip():
@@ -1611,7 +1686,8 @@ def trace(reply, findings: dict, rule: dict) -> list[str]:
             errs.append(f"sentence {n}: facts is not a list")
             continue
         texts.append(s["text"].strip())
-        errs += _trace_sentence(n, texts[-1], [str(i) for i in s["facts"]], facts, status, findings["verdict"]["level"])
+        errs += _trace_sentence(n, texts[-1], [str(i) for i in s["facts"]], facts, status, findings["verdict"]["level"],
+                                pcts)
     if texts:
         errs += validate({"summary": " ".join(texts), "cue_ids": reply.get("cue_ids")}, findings, rule)
     return list(dict.fromkeys(errs))
