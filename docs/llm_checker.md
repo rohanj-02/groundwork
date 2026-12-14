@@ -162,7 +162,7 @@ metrics; unverifiable wording is rejected and replaced by a template".
 
 ## Tests
 
-- `tests/test_trace.py` has 185 tests:
+- `tests/test_trace.py` has 372 tests:
   - the engine's own template sentences trace in every scenario, and in 600 combinations: the four sample clips at
     13 speeds and 6 heights, and 288 synthetic runners across reach, frame rate, speed, height and facing (so the
     checker does not reject the truth);
@@ -182,6 +182,16 @@ metrics; unverifiable wording is rejected and replaced by a template".
     - "half" and its kind;
     - direction phrases behind a negation or in a both-signs clause;
     - units written before the number, with a scan that finds no percentile mirror accepted that way;
+  - added after the third review:
+    - the reviewer's 57 faithful paraphrases must pass. Five are rejected on purpose and marked as strict xfails,
+      each with the documented rule that rejects it;
+    - the character allowlist (separators, bidi controls, a lone surrogate);
+    - size limits and linear time, with timing tests;
+    - verdict wording in every sentence (stated verdicts, level words, pronoun sentences);
+    - stated confidence levels in any form;
+    - counts of signs;
+    - emphatic negations and "neither ... nor";
+    - hyphen-joined units, percentages used as ratios, and signed numbers;
   - malformed replies are rejected;
   - a refused clip cannot gain a measurement.
 - `tests/test_feedback_llm.py` and `tests/test_llm.py` (mocked) check that the model's reply goes through `trace`
@@ -197,6 +207,8 @@ This run predates the fixes from two rounds of review:
 - first round: leading-dot decimals, plain assertions on not-detected and refused clips, percentile mirrors, strict
   units, non-string cue ids;
 - second round: spelling normalisation, governed negation, "half", the sign-direction check, units before numbers.
+- third round: the character allowlist, size limits, verdict and confidence wording in every sentence, counts of
+  signs, emphatic negations, hyphen-joined units, ratios, signed numbers.
 
 Those make the checker stricter, so the share of replies shown may now be lower. It has not been re-run.
 
