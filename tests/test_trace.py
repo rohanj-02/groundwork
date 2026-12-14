@@ -1343,6 +1343,7 @@ def test_a_count_of_signs_must_match_the_clip(scenario, text, facts, rule):
     ("clean", "Both signs were measured and found to be within the usual range.", ["verdict"]),
     ("clean", "Both signs were seen to be within the usual range.", ["verdict"]),
     ("clean", "The video shows both signs within the usual range.", ["verdict"]),
+    ("clean", "Neither sign was found to stand out.", ["verdict"]),
     ("overstride_entered", "Neither sign was found to be within the usual range.", ["verdict"]),
     ("overstride_entered", "Both signs were found to stand out.", ["verdict"]),
 ])

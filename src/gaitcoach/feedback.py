@@ -1189,10 +1189,12 @@ def _verdict_errors(text: str, level: str, about: bool = False, readings: dict |
     return errs
 # a sentence citing the verdict that asserts something of it: "the signs clearly show it", "it is clearly there"
 _ASSERTED = re.compile(r"\b(?:" + _CLAIM_VERB[3:-1] + r"|found|detected|present|evident|visible)\b")
-# On a "not detected" clip, a verb of finding whose complement is a usual or low direction phrase reports that phrase,
-# not overstriding: "both signs were found to be within the usual range", "the video shows both signs within it".
+# On a "not detected" clip, a verb of finding whose complement is a direction phrase reports that phrase, which the
+# direction check compares with the clip: "both signs were found to be within the usual range", "neither sign was
+# found to stand out", "the video shows both signs within the usual range". It is not a claim of overstriding.
 FOUND_USUAL = re.compile(r"\b(?:found|seen|shown|shows?|showed|measured|observed)\b(?=(?:\s+[\w']+){0,4}?\s+(?:within|"
-                         r"usual|typical|normal|below\s+most|lower\s+than\s+most|closer\s+under)\b)")
+                         r"usual|typical|normal|unusual|stands?|stood|standing|below|above|lower|higher|further|closer|"
+                         r"outside|beyond)\b)")
 # what the check covers, not what it found: "this check covers overstriding only"
 SCOPE = re.compile(r"\b(?:check|analysis)\s+(?:only\s+(?:covers|looks\s+(?:at|for)|checks\s+for)\s+overstrid\w*|"
                    r"(?:covers|looks\s+(?:at|for)|checks\s+for|is\s+about)\s+overstrid\w*\s+only)\b", re.I)
