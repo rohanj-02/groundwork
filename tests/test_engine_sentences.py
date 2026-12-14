@@ -14,15 +14,19 @@ with how many times the shape is rejected and why. The tests fail when an engine
 rejected, and when the list no longer matches (a listed sentence that now passes, or is rejected for another
 reason), so a change in strictness is seen and reviewed.
 
-After a reviewed change, rewrite the list with:
-    GAITCOACH_UPDATE_ENGINE_SWEEP=1 uv run pytest tests/test_engine_sentences.py
+After a reviewed change, rewrite the list with a separate command, never a test run:
+    uv run python tests/test_engine_sentences.py --update
+It prints the diff and exits with status 1 when the list changed, so the change is reviewed and committed with the
+change that caused it. A test run with GAITCOACH_UPDATE_ENGINE_SWEEP set fails instead of rewriting anything.
 """
 from __future__ import annotations
 
 import collections
 import itertools
+import difflib
 import os
 import re
+import sys
 
 import pytest
 
@@ -58,8 +62,19 @@ def _why(errs: list[str]) -> str:
     return " | ".join(sorted({_shape(re.sub(r"^sentence \d+", "sentence N", e)) for e in errs}))
 
 
+def _refuse_update_mode():
+    if os.environ.get("GAITCOACH_UPDATE_ENGINE_SWEEP"):
+        pytest.fail("GAITCOACH_UPDATE_ENGINE_SWEEP is set, but a test run never rewrites the list: unset it, and rewrite "
+                    "the list with `uv run python tests/test_engine_sentences.py --update` after reviewing the change")
+
+
 @pytest.fixture(scope="module")
 def sweep(rule):
+    _refuse_update_mode()
+    return _sweep(rule)
+
+
+def _sweep(rule):
     """(number of sentences, Counter of (level, fact, shape, why) over the rejected ones)."""
     total, rejected = 0, collections.Counter()
     for make in _cases():
@@ -74,10 +89,12 @@ def sweep(rule):
                 total += 1
                 if errs:
                     rejected[(f["verdict"]["level"], fid, _shape(sent), _why(errs))] += 1
-    if os.environ.get("GAITCOACH_UPDATE_ENGINE_SWEEP"):
-        lines = [f"{n}\t" + "\t".join(k) for k, n in sorted(rejected.items())]
-        BASELINE.write_text(f"# sentences: {total}\n{HEADER}\n" + "\n".join(lines) + "\n", encoding="utf-8")
     return total, rejected
+
+
+def _listing(total, rejected) -> str:
+    lines = [f"{n}\t" + "\t".join(k) for k, n in sorted(rejected.items())]
+    return f"# sentences: {total}\n{HEADER}\n" + "\n".join(lines) + "\n"
 
 
 def _baseline():
@@ -116,3 +133,30 @@ def test_the_list_of_rejected_engine_sentences_is_current(sweep):
     added = rejected - listed
     assert not gone and not added, (f"no longer rejected as listed:\n{_show(gone)}\n"
                                     f"rejected, not listed:\n{_show(added)}")
+
+
+def test_a_test_run_never_rewrites_the_list(monkeypatch):
+    """The list changes only through `python tests/test_engine_sentences.py --update`, never in a test run, so a
+    variable left set in a shell or CI cannot fold a regression into it (cycle 5, finding 12)."""
+    before = BASELINE.read_bytes()
+    monkeypatch.setenv("GAITCOACH_UPDATE_ENGINE_SWEEP", "1")
+    with pytest.raises(pytest.fail.Exception, match="--update"):
+        _refuse_update_mode()
+    assert BASELINE.read_bytes() == before
+
+
+if __name__ == "__main__":
+    import warnings
+    from gaitcoach.verdict import load_rule
+    warnings.simplefilter("ignore")
+    if "--update" not in sys.argv:
+        sys.exit("usage: python tests/test_engine_sentences.py --update   (rewrites " + str(BASELINE.name) + ")")
+    old = BASELINE.read_text(encoding="utf-8") if BASELINE.exists() else ""
+    new = _listing(*_sweep(load_rule("overstride")))
+    if new == old:
+        print(f"{BASELINE.name}: unchanged")
+        sys.exit(0)
+    BASELINE.write_text(new, encoding="utf-8")
+    sys.stdout.writelines(difflib.unified_diff(old.splitlines(True), new.splitlines(True), "before", "after"))
+    sys.exit(f"{BASELINE.name} rewritten: a + line is an engine sentence the checker now rejects. Review the diff "
+             "and commit it with the change that caused it.")
