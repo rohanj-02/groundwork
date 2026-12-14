@@ -852,7 +852,9 @@ BENEFIT = re.compile(r"\b(?:reduc|lower|less|decreas|cut)\w*\b[^.]{0,40}\b(?:loa
 CADENCE_FAULT = re.compile(r"\b(?:cadence|step rate|steps per minute|stride rate|spm)\b[^.]{0,50}\b(?:too (?:low|slow|"
                            r"high|fast)|ideal|optimal|correct|right|wrong|target|aim|should|needs?\b|must)|\b(?:low|slow|"
                            r"poor|bad|insufficient|short) (?:cadence|step rate)\b", re.I)
-QUANT_WORDS = re.compile(r"\b(?:twice|double[sd]?|triple[sd]?|quarter|halved?|(?:a|one|two) thirds?)\b|"
+# "half" except in the engine's own "middle half (of landings)"; "a dozen", "a couple of", "a fifth" have the same shape
+QUANT_WORDS = re.compile(r"\b(?:twice|double[sd]?|triple[sd]?|quarters?|(?<!middle )half|halves|halved?|"
+                         r"(?:a|one|two) thirds?|a\s+(?:dozen|couple|fifth|tenth))\b|"
                          r"(?<![\w.])(?:\d*\.?\d+|one|two|three|four|five|six|seven|eight|nine|ten)[\s-]*"
                          r"(?:times\b|fold\b|x\b|×)", re.I)
 NEGATION = re.compile(r"\b(?:no|not|nothing|neither|never|without|isn't|aren't|wasn't|weren't|doesn't|don't|didn't|"
@@ -968,8 +970,7 @@ def validate(reply: dict, findings: dict, rule: dict) -> list[str]:
         errs.append(f"number the checker cannot read: {word}")
     low = summary.lower()
     for m in QUANT_WORDS.finditer(low):
-        if not (m.group(0).startswith("half") and "middle half" in low):
-            errs.append(f"unverifiable quantity: {m.group(0)}")
+        errs.append(f"unverifiable quantity: {m.group(0)}")
     checked = re.sub(r"not medical advice", "", low)
     for rx, what in ((BANNED, "diagnostic, outcome or health term"), (CERTAINTY, "states certainty"),
                      (CLEAN_BILL, "sounds like a clean bill of health"), (ADVICE, "gives advice beyond the chosen cues"),

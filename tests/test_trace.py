@@ -493,3 +493,25 @@ def test_a_soft_or_stray_negation_does_not_switch_off_the_strength_check(level, 
     f = findings_for(LEVEL_SCENARIO[level])
     errs = fb.trace(_verdict_reply(f, rule, text), f, rule)
     assert any(why in e for e in errs), errs
+
+
+# ---------------------------------------------------------------- "half" and its kind (cycle 2, finding 3)
+
+@pytest.mark.parametrize("text, facts", [
+    ("Your foot landed about half a leg length ahead of your hips.", ["reach"]),
+    ("Your foot landed nearly half a leg length ahead of your hips.", ["reach"]),
+    ("Your foot landed one and a half times further ahead than most runners.", ["reach"]),
+    ("Across the middle half of landings your foot landed half a leg length ahead of your hips.", ["reach"]),
+    ("Your foot landed further ahead than a couple of reference runners.", ["reach"]),
+    ("Your foot landed further ahead than a fifth of reference runners.", ["reach"]),
+    ("Your foot landed further ahead on a dozen landings.", ["reach"]),
+])
+def test_word_quantities_are_unverifiable(text, facts, possible, rule):
+    errs = fb.trace(_reply(*BASE, (text, facts), f=possible, rule=rule), possible, rule)
+    assert any("unverifiable quantity" in e for e in errs), errs
+
+
+def test_the_engines_middle_half_wording_still_traces(possible, rule):
+    text = {e["id"]: e for e in possible["advice"]["evidence"]}["reach_ic"]["text"]
+    assert "middle half" in text
+    assert fb.trace(_reply(*BASE, (text, ["reach"]), f=possible, rule=rule), possible, rule) == []

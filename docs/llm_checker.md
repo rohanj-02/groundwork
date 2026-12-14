@@ -63,7 +63,8 @@ any of these fails.
    citations.
 6. No diagnostic, injury, outcome or health terms; no claim that a change would reduce load or impact; no
    statement that step rate is too low, too high or a target; no advice beyond the chosen cues; no unverifiable
-   quantities ("twice", "a third", "two times", "1.5x"); no numeric character that is not a digit ("½", "²").
+   quantities ("twice", "half", "a third", "a couple of", "a dozen", "two times", "1.5x"); no numeric character that
+   is not a digit ("½", "²"). Only the engine's own "middle half (of landings)" is exempt, and only that phrase.
 7. The verdict keeps its strength:
    - "likely" stays hedged;
    - "possible" is not stated as likely or certain;
