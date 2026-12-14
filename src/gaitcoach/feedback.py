@@ -1002,11 +1002,21 @@ PRONOUN_CLAIM = re.compile(r"\b" + _CLAIM_VERB + r"\s+(?:that\s+)?(?:it|this|the
                            r"|\b(?:consistent\s+with|in\s+line\s+with|fits?|match(?:es)?|typical\s+of)\s+"
                            r"(?:it|this|that|the\s+pattern)\b", re.I)
 # On a judged clip, a statement that it was not judged: "this clip could not be judged", "the result is inconclusive"
-NOT_JUDGED = re.compile(r"\b(?:could\s+not|couldn't|cannot|can't|was\s+not|wasn't|(?:was\s+|is\s+)?not\s+possible\s+to|"
-                        r"unable\s+to|not\s+able\s+to)\s+(?:be\s+)?(?:judged?|assess(?:ed)?|determined?)\b"
+# Its subject must be the clip, the verdict or overstriding ("this clip could not be judged", "it was not possible to
+# judge this clip"): "your exact speed could not be determined" is about the speed. "It" / "this" count as the clip
+# only in a sentence that cites the verdict (NOT_JUDGED_IT).
+_JUDGE_SUBJ = (r"(?:this\s+clip|the\s+clip|this\s+video|the\s+video|the\s+result|the\s+verdict|your\s+running|"
+               r"overstrid\w*)")
+_CANT_BE_JUDGED = (r"\s+(?:could\s+not|couldn't|cannot|can't|was\s+not|wasn't|is\s+not|isn't)\s+(?:be\s+)?"
+                   r"(?:judged?|assess(?:ed)?|determined?)\b")
+NOT_JUDGED = re.compile(r"\b" + _JUDGE_SUBJ + _CANT_BE_JUDGED +
+                        r"|\b(?:not\s+possible|unable|not\s+able|impossible)\s+to\s+(?:judge|assess|determine|tell)\s+"
+                        r"(?:" + _JUDGE_SUBJ + r"|it\b|whether|if)"
                         r"|\bno\s+(?:judge?ment|verdict|assessment|call)\s+(?:(?:about|on|of|for)\s+(?:overstrid\w*|"
                         r"it\b|this\s+clip|the\s+clip)|(?:was|could\s+be)\s+(?:made|reached|given))"
-                        r"|\binconclusive\b|\bnot\s+judged\b", re.I)
+                        r"|\binconclusive\b|\b" + _JUDGE_SUBJ + r"\s+(?:was|is)\s+not\s+judged\b", re.I)
+NOT_JUDGED_IT = re.compile(r"\b(?:it|this|that)" + _CANT_BE_JUDGED + r"|\b(?:it|this)\s+(?:was|is)\s+not\s+judged\b",
+                           re.I)
 REVERSAL = re.compile(r"(?:\bnot|n't|\bnever)\s+(?:true|the\s+case|correct|accurate|right)\b|\buntrue\b|\bfalse\b",
                       re.I)
 
@@ -1143,7 +1153,8 @@ def _verdict_errors(text: str, level: str, about: bool = False, readings: dict |
         # judged"), outside the engine's quoted hypotheticals.
         if any(not hypothetical[m.start()] for m in NEG_GOVERNS.finditer(s)):
             errs.append("summary contradicts the verdict (says no overstriding)")
-        if any(not hypothetical[m.start()] for m in NOT_JUDGED.finditer(s)):
+        if any(not hypothetical[m.start()] for rx in ((NOT_JUDGED, NOT_JUDGED_IT) if about else (NOT_JUDGED,))
+               for m in rx.finditer(s)):
             errs.append(f"summary says the clip could not be judged (it is {level})")
         if not mentions:
             # a claim that refers back to the verdict keeps its strength too: "your foot landing clearly shows it"

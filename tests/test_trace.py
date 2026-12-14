@@ -1102,7 +1102,8 @@ VERDICT_EVERYWHERE = [
     ("overstride_entered", 'The signs would read "not detected" at the slow end.', ["verdict"]),
     ("overstride_entered", 'Within the current range the reading could be "not detected" or "likely".', ["verdict"]),
     ("overstride_estimated", 'Entering the treadmill speed is needed before the result can be stated as "likely".',
-     ["verdict"]),    # a "likely" clip stated one level down, or a stated verdict past a comma or a bracket (cycle 5, finding 5)
+     ["verdict"]),
+    # a "likely" clip stated one level down, or a stated verdict past a comma or a bracket (cycle 5, finding 5)
     ("overstride_entered", "Overstriding is possible rather than likely in this clip.", ["verdict"]),
     ("overstride_entered", "This is possible rather than likely.", ["verdict"]),
     ("overstride_entered", "The speed is uncertain, so this is stated as possible rather than likely.",
@@ -1114,8 +1115,13 @@ VERDICT_EVERYWHERE = [
     ("overstride_entered", "Verdict (for this clip): possible.", ["verdict"]),
     ("overstride_entered", 'Across the middle half of your landings the signs would read from "possible" to "likely".',
      ["verdict"]),
-    ("clean", "The verdict, in short: likely.", ["verdict"]),    ("overstride_estimated", "Overstriding is possible here, if not likely.", ["verdict"]),
-    ("overstride_estimated", "Overstriding is possible, if not likely, in this clip.", ["verdict"]),    # the hedge belongs to the claim: a hedge word elsewhere in the sentence, or a negated one, is no hedge (cycle 5,
+    ("clean", "The verdict, in short: likely.", ["verdict"]),
+    ("overstride_estimated", "Overstriding is possible here, if not likely.", ["verdict"]),
+    ("overstride_estimated", "Overstriding is possible, if not likely, in this clip.", ["verdict"]),
+    ("overstride_entered", "It could not be judged.", ["verdict"]),
+    ("overstride_entered", "Overstriding could not be assessed in this clip.", ["verdict"]),
+    ("overstride_estimated", "It was not possible to judge this clip.", ["verdict"]),
+    # the hedge belongs to the claim: a hedge word elsewhere in the sentence, or a negated one, is no hedge (cycle 5,
     # finding 6)
     ("overstride_entered", "You are overstriding: both signs stand out.", ["verdict"]),
     ("overstride_entered", "You overstride: both signs stand out.", ["verdict"]),
@@ -1196,6 +1202,14 @@ def test_verdict_wording_is_checked_in_every_sentence(scenario, text, facts, rul
     ("overstride_entered", "Overstriding is, in all likelihood, present.", ["verdict"]),
     ("overstride_estimated", "One of your two signs points to possible overstriding.", ["verdict"]),
     ("overstride_estimated", "Overstriding is, perhaps, present in this clip.", ["verdict"]),
+    # "could not be determined / judged" about something other than the clip (cycle 5, finding 9)
+    ("overstride_estimated", "Your exact speed could not be determined from the video, so it was estimated.",
+     ["speed"]),
+    ("overstride_estimated", "Your treadmill speed could not be determined from the video, so a range was used.",
+     ["speed"]),
+    ("overstride_entered", "Your knee bend could not be assessed reliably from video, so it is shown for information "
+                           "only.", ["knee"]),
+    ("overstride_entered", "Step rate was not judged; it is context only.", ["step_rate"]),
     # the engine's own hypotheticals, as computed for the clip
     ("clean", 'The signs would read "not detected" at the slow end and "not detected" at the fast end.', ["verdict"]),
     ("overstride_entered", 'Across the middle half of your landings the signs would read from "likely" to "likely".',
