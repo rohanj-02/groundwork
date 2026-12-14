@@ -923,7 +923,7 @@ QUANT_WORDS = re.compile(r"\b(?:twice|double[sd]?|triple[sd]?|quarters?|(?<!midd
                          r"(?:a|one|two) thirds?|a\s+(?:dozen|couple|fifth|tenth))\b|"
                          r"(?<![\w.])(?:\d*\.?\d+|one|two|three|four|five|six|seven|eight|nine|ten)[\s-]*"
                          r"(?:times\b|fold\b|x\b|×)", re.I)
-NEGATION = re.compile(r"\b(?:no|not|nothing|neither|never|without|isn't|aren't|wasn't|weren't|doesn't|don't|didn't|"
+NEGATION = re.compile(r"\b(?:no|not|none|nothing|nobody|nowhere|neither|nor|never|without|isn't|aren't|wasn't|weren't|doesn't|don't|didn't|"
                       r"can't|cannot|couldn't)\b", re.I)
 SOFT_NEG = re.compile(r"\b(?:not|isn't|doesn't|don't) (?:necessarily|certain|sure|definite|clear)", re.I)
 # A negation clears "overstriding" only where it governs the word: directly before it ("no overstriding", "no clear
@@ -941,8 +941,16 @@ _GOV_BE = r"(?:was|were|is|are|has\s+been|have\s+been|had\s+been)"
 _GOV_BE_NOT = (r"(?:" + _GOV_BE + r"\s+(?:not|never)|wasn't|weren't|isn't|aren't|hasn't\s+been|haven't\s+been)\s+"
                r"(?:clearly\s+|yet\s+)?" + _GOV_FOUND + r"\b")
 _GOV_SUBJ = r"(?:it|this|they|overstrid\w*|(?:the\s+)?signs?(?:\s+of\s+(?:it|this|that|overstrid\w*))?)"
-_GOV_COUNT0 = (r"\b(?:no|neither|none\s+of\s+(?:the|your)(?:\s+(?:two|2))?|not\s+(?:one|a\s+single))\s+"
-               r"(?:[a-z]+\s+)?signs?\b")                         # "neither sign", "no clear signs", "none of the signs"
+# A negation quantifier and the subject it governs, whatever that subject is called: "no sign", "neither of your
+# signs", "none of your foot and shin measurements", "not one of your landings", "none of it". One definition, used
+# by the verdict's governing statements (NEG_GOVERNS) and the direction check (_DIR_NEG_SUBJECT).
+_NEG_Q = r"(?:none|no|neither|not\s+one|not\s+a\s+single|not\s+any|zero)"
+_SUBJ_HEAD = r"(?:signs?|measurements?|landings?|steps?|strides?|values?|readings?|results?|numbers?|it|them|these|those)"
+NEG_SUBJECT = (r"\b" + _NEG_Q + r"(?:\s+of)?(?:\s+(?:the|your|these|those|its|my|their|two|both|2))*"
+               r"(?:\s+[a-z']+){0,4}?\s+" + _SUBJ_HEAD + r"\b(?:\s+of\s+(?:overstrid\w*|it|this|that))?")
+_GOV_COUNT0 = NEG_SUBJECT                                         # "neither sign", "none of your landings", ...
+# "...showed (that you were) (signs of) overstriding / it"
+_GOV_THAT = r"(?:that\s+(?:you|the\s+runner|they)\s+(?:were\s+|are\s+|was\s+|had\s+|have\s+)?)?"
 NEG_GOVERNS = re.compile(
     r"(?:\b(?:found|finds|detected|detects|saw|sees|shows?|showed|there\s+(?:is|was|are|were))\s+)?"
     r"\b(?:no|without|nor)\s+" + _GOV_ADJ + _GOV_OF + r"?overstrid\w*"
@@ -951,15 +959,19 @@ NEG_GOVERNS = re.compile(
     r"\b(?:no|without|nor)\s+" + _GOV_ADJ + _GOV_OF + _GOV_IT +
     r"(?:\s+(?:was|were|is|are|has\s+been|have\s+been)\s+" + _GOV_FOUND + r"\b)?"
     r"|\bnot\s+(?:a|any)\s+" + _GOV_ADJ + _GOV_OF + r"(?:overstrid\w*|" + _GOV_IT + r")"
+    # "none of the signs of overstriding", "neither of the signs of it": "no signs of overstriding", quantified
+    r"|\b(?:none|neither|not\s+one|not\s+any)\s+of\s+(?:the|your|these|those)\s+(?:two\s+|2\s+)?(?:[a-z]+\s+)?"
+    r"(?:signs?|indications?|hints?|traces?)\s+(?:of|for)\s+(?:overstrid\w*|" + _GOV_IT + r")"
     r"|\bnot\s+overstrid\w*"
     r"|\boverstrid\w*\s+" + _GOV_BE_NOT +
     r"|\b(?:it|this|they)\s+" + _GOV_BE_NOT +                      # "it was not detected"
     r"|\b" + _GOV_OF + r"(?:overstrid\w*|" + _GOV_IT + r")\s+" + _GOV_BE_NOT +    # "signs of it were not found"
-    r"|" + _GOV_COUNT0 + r"(?:\s+of\s+(?:overstrid\w*|" + _GOV_IT + r"))?\s+(?:" + _GOV_BE + r"\s+)?(?:clearly\s+)?"
-    r"(?:" + _GOV_FOUND + r"\b|(?:suggests?|indicates?|shows?|points?\s+to)\s+(?:any\s+)?(?:overstrid\w*|"
-    + _GOV_IT + r"))"                                              # "neither sign was detected / suggests it"
+    r"|" + _GOV_COUNT0 + r"\s+(?:" + _GOV_BE + r"\s+)?(?:clearly\s+)?"
+    r"(?:" + _GOV_FOUND + r"\b|(?:suggest(?:s|ed)?|indicat(?:es|ed)|shows?|showed|points?\s+to|pointed\s+to|"
+    r"reveal(?:s|ed)?)\s+" + _GOV_THAT + r"(?:any\s+)?" + _GOV_ADJ + _GOV_OF + r"?(?:overstrid\w*|" + _GOV_IT + r"))"
+    # "neither sign was detected", "no sign showed that you overstrode", "none of your landings showed signs of it"
     r"|\b(?:does|do|did)\s*(?:not|n't)\s+(?:clearly\s+)?(?:show|indicate|suggest|detect|find|see|point\s+(?:clearly\s+)?to)"
-    r"\s+(?:any\s+)?" + _GOV_ADJ + _GOV_OF + r"?(?:overstrid\w*|" + _GOV_IT + r")"
+    r"\s+" + _GOV_THAT + r"(?:any\s+)?" + _GOV_ADJ + _GOV_OF + r"?(?:overstrid\w*|" + _GOV_IT + r")"
     r"|\bnot\s+enough(?:\s+on\s+its\s+own)?\s+to\s+point\s+to\s+overstrid\w*"
     r"|\bnothing(?:\s+in\s+this\s+clip)?\s+points?\s+(?:clearly\s+)?to\s+overstrid\w*"
     r"|\b" + _GOV_SUBJ + r"\s+(?:does|do|did)\s*(?:not|n't)\s+(?:clearly\s+)?(?:show|turn)\s+up\b"   # "it did not show up"
@@ -1174,7 +1186,15 @@ _FLIP = {"raised": "usual", "usual": "raised", "low": "not_low"}
 # A clause about another measurement ("your step rate was lower than most") is not read as a sign's direction.
 OTHER_SUBJECT = re.compile(r"\b(?:knees?|step\s+rate|cadence|strides?|step\s+length)\b", re.I)
 # a negation that governs the direction phrase right after it: "not typical", "did not stand out", "nothing like a usual"
-_DIR_NEG = re.compile(r"(?:\b(?:not|no|nothing|never|hardly|neither|nor|without)|n't)\s+(?:[\w']+\s+){0,2}$", re.I)
+_DIR_NEG = re.compile(r"(?:\b(?:not|no|nothing|never|hardly|neither|nor|without|fail(?:s|ed|ing)?\s+to)|n't)\s+"
+                      r"(?:[\w']+\s+){0,2}$", re.I)
+# a negated subject right before the phrase, with only auxiliaries between: "none of your foot and shin measurements
+# stand out", "none of it stands out", "not one of your landings was within the usual range"
+_DIR_NEG_SUBJECT = re.compile(NEG_SUBJECT + r"\s+(?:(?:was|were|is|are|has|have|had|been|be|did|does|do|clearly|"
+                              r"really|actually|ever|even|both|all)\s+){0,3}$", re.I)
+# a negated subject that names no sign speaks of them all ("none of the signs", "none of your landings", "none of it")
+_ALL_SIGNS_SUBJECT = re.compile(r"\b(?:signs?|measurements?|landings?|steps?|strides?|values?|readings?|results?|"
+                                r"numbers?|it|them|these|those)\b")
 SIGN_OF_FACT = {"reach": "reach_ic", "shin": "tibia_lr"}
 _DIR_WINDOW = 80
 # Emphatic forms that affirm the phrase after them: "not only higher than most", "nothing short of unusual",
@@ -1271,10 +1291,13 @@ def _direction_errors(text: str, status: dict[str, str], cited: list[str] = ()) 
                 lo = max(0, a - _DIR_WINDOW)                   # a bounded look back keeps this linear
                 before = c[lo:a]
                 affirm = _AFFIRM.search(before)
-                neg = None if affirm else (_NEITHER_NOR.search(before) or _DIR_NEG.search(before))
+                subj = None if affirm else _DIR_NEG_SUBJECT.search(before)
+                neg = None if affirm else (_NEITHER_NOR.search(before) or _DIR_NEG.search(before) or subj)
                 for g in (affirm, neg):
                     if g:
                         governing.append((lo + g.start(), a))
+                if subj and not named and not q and _ALL_SIGNS_SUBJECT.search(subj.group(0)):
+                    signs = list(status)                       # "none of the signs / of it stands out": both
                 by_q = bool(neg and q and q.start() <= lo + neg.start() < q.end())
                 claims.append((_FLIP[word] if neg else word, word, by_q))
             if not claims or not (signs or q):

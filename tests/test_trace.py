@@ -588,6 +588,48 @@ def test_a_sign_direction_is_checked_through_negations_and_pairs(scenario, text,
                or "lower than most, but" in e for e in errs), errs
 
 
+# A negation quantifier governs the subject it quantifies, whatever that subject is called: the signs, the
+# measurements, the landings, "it" (cycle 5, finding 1). Both a direction phrase and the verdict are read through it.
+NEGATED_SUBJECT_REJECTS = [
+    ("overstride_entered", "None of your foot and shin measurements stand out from reference runners.",
+     ["verdict", "reach", "shin"]),
+    ("overstride_entered", "None of the signs of overstriding stand out.", ["verdict"]),
+    ("overstride_entered", "None of the signs of overstriding stand out in this clip.", ["verdict", "reach", "shin"]),
+    ("overstride_entered", "Your foot placement and shin angle: none of it stands out.", ["reach", "shin"]),
+    ("overstride_entered", "Your foot and shin both failed to stand out from reference runners.", ["reach", "shin"]),
+    ("overstride_entered", "Not one of your foot and shin measurements stands out.", ["reach", "shin"]),
+    ("clean", "None of your foot and shin measurements are within the usual range.", ["reach", "shin"]),
+    ("overstride_entered", "None of your landings showed signs of overstriding.", ["verdict"]),
+    ("overstride_entered", "No sign showed that you overstrode.", ["verdict"]),
+    ("overstride_estimated", "None of your landings may show overstriding.", ["verdict"]),
+    ("overstride_estimated", "None of your landings showed possible overstriding.", ["verdict"]),
+]
+
+
+@pytest.mark.parametrize("scenario, text, facts", NEGATED_SUBJECT_REJECTS)
+def test_a_negation_quantifier_governs_its_subject(scenario, text, facts, rule):
+    f = findings_for(scenario)
+    errs = fb.trace(_in_context(f, rule, text, facts), f, rule)
+    why = ("stands out, but", "is usual, but", "which way", "signs stand out", "contradicts the verdict", "how many")
+    assert any(w in e for e in errs for w in why), errs
+
+
+@pytest.mark.parametrize("scenario, text, facts", [
+    ("clean", "None of your foot and shin measurements stand out from reference runners.",
+     ["verdict", "reach", "shin"]),
+    ("clean", "None of the signs of overstriding stand out.", ["verdict"]),
+    ("clean", "Your foot placement and shin angle: none of it stands out.", ["reach", "shin"]),
+    ("clean", "Your foot and shin both failed to stand out from reference runners.", ["reach", "shin"]),
+    ("clean", "Not one of your foot and shin measurements stands out.", ["reach", "shin"]),
+    ("clean", "None of your landings showed signs of overstriding.", ["verdict"]),
+    ("clean", "No sign showed that you overstrode.", ["verdict"]),
+    ("overstride_entered", "None of your foot and shin measurements are within the usual range.", ["reach", "shin"]),
+])
+def test_a_negation_quantifier_true_of_the_clip_passes(scenario, text, facts, rule):
+    f = findings_for(scenario)
+    assert fb.trace(_in_context(f, rule, text, facts), f, rule) == []
+
+
 @pytest.mark.parametrize("status", ["unusual", "raised", "usual", "low"])
 @pytest.mark.parametrize("sid", ["reach_ic", "tibia_lr"])
 def test_the_engines_direction_words_read_as_their_own_status(sid, status):
