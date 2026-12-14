@@ -107,7 +107,11 @@ sees. The engine's own text is ASCII.
      usual;
    - a clause that names both signs is checked against each of them, so "your foot and shin both stood out" is
      rejected when only one does;
-   - a clause that names no sign is checked against the signs its sentence cites;
+   - a clause whose subject is a count of signs ("both signs", "neither sign", "none of the signs", "only one of
+     the two signs") is checked as a count: the number it says stand out must be the number that do (a borderline
+     sign may count either way). A count with its own negation ("both signs did not stand out") is unclear and
+     rejected;
+   - a clause that names no sign, and no count of signs, is checked against the signs its sentence cites;
    - a negation in the clause that governs neither a direction phrase nor the verdict leaves the direction unclear
      ("It is not true that your foot landed within the usual range"), and the sentence is rejected.
 9. The confidence level is stated as computed, is not overstated, and a low confidence is acknowledged. A level is

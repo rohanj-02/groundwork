@@ -896,3 +896,38 @@ def test_a_confidence_level_stated_as_computed_passes(text, rule):
     assert f["advice"]["confidence"]["level"] == "moderate"
     assert fb.trace(_reply((HEADLINE["not_detected"], ["verdict"]), (text, ["confidence"]), f=f, rule=rule),
                     f, rule) == []
+
+
+# ---------------------------------------------------------------- how many signs stand out (cycle 3, finding 2)
+
+COUNT_REJECTS = [
+    ("clean", "Both signs stand out from reference runners.", ["verdict"]),
+    ("clean", "Both signs stand out, but no overstriding was detected.", ["verdict"]),
+    ("clean", "Both of the signs stood out clearly.", ["verdict"]),
+    ("clean", "One of the two signs stands out.", ["verdict"]),
+    ("overstride_estimated", "Both signs stand out, so overstriding is possible.", ["verdict"]),
+    ("overstride_estimated", "Neither sign stands out, so overstriding is possible rather than likely.", ["verdict"]),
+    ("overstride_entered", "Only one of the two signs stands out, so overstriding is likely.", ["verdict"]),
+    ("overstride_entered", "Neither sign stands out, but overstriding is likely.", ["verdict"]),
+    ("overstride_entered", "Both signs did not stand out.", ["verdict"]),           # "not both" or "neither"?
+]
+
+
+@pytest.mark.parametrize("scenario, text, facts", COUNT_REJECTS)
+def test_a_count_of_signs_must_match_the_clip(scenario, text, facts, rule):
+    f = findings_for(scenario)
+    errs = fb.trace(_in_context(f, rule, text, facts), f, rule)
+    assert any("of the 2 signs stand out" in e or "how many signs" in e for e in errs), errs
+
+
+@pytest.mark.parametrize("scenario, text, facts", [
+    ("overstride_estimated", "Only one of the two signs stands out, so this is possible rather than likely.",
+     ["verdict", "reach", "shin"]),
+    ("overstride_estimated", "One sign stands out, and the other does not.", ["verdict"]),
+    ("overstride_entered", "Both signs stand out, so overstriding is likely.", ["verdict", "reach", "shin"]),
+    ("clean", "Neither sign stands out.", ["verdict"]),
+    ("clean", "None of the signs stood out from reference runners at this speed.", ["verdict", "reach", "shin"]),
+])
+def test_a_true_count_of_signs_passes_whatever_it_cites(scenario, text, facts, rule):
+    f = findings_for(scenario)
+    assert fb.trace(_in_context(f, rule, text, facts), f, rule) == []

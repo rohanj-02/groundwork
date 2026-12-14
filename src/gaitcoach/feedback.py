@@ -1046,35 +1046,62 @@ def _sign_statuses(findings: dict) -> dict[str, str]:
     return {s["id"]: sign_status(s, v["possible_percentile"], v["likely_percentile"]) for s in v["signs"]}
 
 
+# A count of signs as the subject of a clause: "both signs", "neither sign", "none of the signs", "only one of the
+# two signs". Not "no sign of overstriding", which is about the verdict.
+_SIGN_COUNT = re.compile(
+    r"\b(?:(both)(?:\s+of\s+the)?(?:\s+(?:two|2))?\s+signs"
+    r"|(neither)(?:\s+of\s+the(?:\s+(?:two|2))?)?\s+signs?|(none)\s+of\s+the(?:\s+(?:two|2))?\s+signs|(no)\s+signs?"
+    r"|(?:only\s+|just\s+)?(one|1|a\s+single)(?:\s+of\s+the(?:\s+(?:two|2))?)?\s+signs?)\b(?!\s+of\b)")
+_COUNT_OF = {"both": 2, "neither": 0, "none": 0, "no": 0, "one": 1, "1": 1, "a single": 1}
+
+
 def _direction_errors(text: str, status: dict[str, str], cited: list[str] = ()) -> list[str]:
     """Does the text describe each sign the way the engine computed it?
 
     Each direction phrase claims "raised" or "usual"; a negation that governs it ("not typical", "did not stand out")
     flips the claim. The claims hold for every sign the clause names, or, with none named, for the signs the sentence
-    cites (`cited`). A negation in the clause that governs neither a direction phrase nor the verdict leaves the
-    direction unclear ("It is not true that your foot landed within the usual range"), and that is rejected too."""
+    cites (`cited`). A clause whose subject is a count of signs ("both signs stand out", "only one of the two signs
+    stands out") is checked as a count against the clip instead. A negation in the clause that governs neither a
+    direction phrase nor the verdict leaves the direction unclear ("It is not true that your foot landed within the
+    usual range"), and that is rejected too."""
     errs = []
+    n_signs = len(status)
+    out_lo = sum(st == "unusual" for st in status.values())          # signs that stand out
+    out_hi = out_lo + sum(st == "raised" for st in status.values())  # ... counting borderline ones
     for sent in _sentences(text.lower()):
         for c in _clauses(sent):
-            signs = [sid for sid, rx in SIGN_WORDS.items() if rx.search(c) and sid in status] or \
-                    [sid for sid in cited if sid in status]
-            claims, governing = set(), []
+            q = _SIGN_COUNT.search(c) if status else None
+            named = [sid for sid, rx in SIGN_WORDS.items() if rx.search(c) and sid in status]
+            signs = named or ([] if q else [sid for sid in cited if sid in status])
+            claims, governing = [], []                  # (claim after any negation, phrase's own word, negated by q)
             for rx, word in ((RAISED, "raised"), (USUAL, "usual")):
                 for m in rx.finditer(c):
                     lo = max(0, m.start() - _DIR_WINDOW)       # a bounded look back keeps this linear
                     neg = _DIR_NEG.search(c[lo:m.start()])
                     if neg:
                         governing.append((lo + neg.start(), m.start()))
-                    claims.add(word if not neg else {"raised": "usual", "usual": "raised"}[word])
-            if not claims or not signs:
+                    by_q = bool(neg and q and q.start() <= lo + neg.start() < q.end())
+                    claims.append((word if not neg else {"raised": "usual", "usual": "raised"}[word], word, by_q))
+            if not claims or not (signs or q):
                 continue
             governed = _mask(c, governing + [m.span() for m in NEG_GOVERNS.finditer(c)])
             if any(not any(governed[m.start():m.end()]) for m in NEGATION.finditer(c)):
-                errs += [f"summary does not say clearly which way the {sid} sign goes" for sid in signs]
+                errs += [f"summary does not say clearly which way the {sid} sign goes" for sid in signs] or \
+                        ["summary does not say clearly how many signs stand out"]
+            if q:
+                k = _COUNT_OF[re.sub(r"\s+", " ", next(g for g in q.groups() if g))]
+                for claim, word, by_q in claims:
+                    if claim != word and not by_q:             # "both signs did not stand out": not both, or neither?
+                        errs.append("summary does not say clearly how many signs stand out")
+                        continue
+                    said_out = k if word == "raised" else n_signs - k
+                    if not out_lo <= said_out <= out_hi:
+                        errs.append(f"summary says {said_out} of the {n_signs} signs stand out (the engine found "
+                                    f"{out_lo})")
             for sid in signs:
-                if "raised" in claims and status[sid] in ("usual", "low"):
+                if any(cl == "raised" for cl, _, _ in claims) and status[sid] in ("usual", "low"):
                     errs.append(f"summary says the {sid} sign stands out, but it does not")
-                if "usual" in claims and status[sid] == "unusual":
+                if any(cl == "usual" for cl, _, _ in claims) and status[sid] == "unusual":
                     errs.append(f"summary says the {sid} sign is usual, but it stands out")
     return errs
 
@@ -1084,8 +1111,8 @@ def _sentences(text: str) -> list[str]:
 
 
 def _clauses(sentence: str) -> list[str]:
-    return [c for c in re.split(r",?\s+(?:but|while|whereas|although|though|yet)\s+|;|,\s+(?:and|so)\s+", sentence)
-            if c.strip()]
+    return [c for c in re.split(r",?\s+(?:but|while|whereas|although|though|yet)\s+|;|:\s+|,\s+(?:and|so)\s+",
+                                sentence) if c.strip()]
 
 
 def validate(reply: dict, findings: dict, rule: dict) -> list[str]:
