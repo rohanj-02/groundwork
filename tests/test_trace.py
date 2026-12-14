@@ -1029,6 +1029,29 @@ COUNT_REJECTS = [
     ("overstride_entered", "Only one of the two signs stands out, so overstriding is likely.", ["verdict"]),
     ("overstride_entered", "Neither sign stands out, but overstriding is likely.", ["verdict"]),
     ("overstride_entered", "Both signs did not stand out.", ["verdict"]),           # "not both" or "neither"?
+    # any quantifier before "sign(s)", not a list of forms (cycle 4, finding 4); clean has 0 out, entered 2
+    ("clean", "Both of your signs stand out.", ["verdict"]),
+    ("clean", "The two signs both stand out.", ["verdict"]),
+    ("clean", "Each sign stands out.", ["verdict"]),
+    ("clean", "Two signs stand out.", ["verdict"]),
+    ("clean", "Two of the signs stand out.", ["verdict"]),
+    ("clean", "2 signs stand out.", ["verdict"]),
+    ("clean", "All of the signs stand out.", ["verdict"]),
+    ("clean", "Both the signs stand out.", ["verdict"]),
+    ("clean", "Both measured signs stand out.", ["verdict"]),
+    ("overstride_entered", "Neither of your signs stands out.", ["verdict"]),
+    ("overstride_entered", "None of your signs stand out.", ["verdict"]),
+    ("overstride_entered", "Not one sign stands out.", ["verdict"]),
+    # with no quantifier, "the signs" are both signs
+    ("clean", "The signs stand out from reference runners.", ["verdict"]),
+    # a count said with a verb of finding: found, detected, present, shows
+    ("clean", "Both signs were found in your running.", ["verdict"]),
+    ("clean", "Both signs are present in this clip.", ["verdict"]),
+    ("clean", "Your running shows both signs.", ["verdict"]),
+    ("clean", "The signs were detected in this clip.", ["verdict"]),
+    ("overstride_entered", "Neither sign was detected in this clip.", ["verdict"]),
+    ("overstride_entered", "No clear signs were detected in this clip.", ["verdict"]),
+    ("overstride_estimated", "Both signs clearly show it.", ["verdict"]),
 ]
 
 
@@ -1036,7 +1059,8 @@ COUNT_REJECTS = [
 def test_a_count_of_signs_must_match_the_clip(scenario, text, facts, rule):
     f = findings_for(scenario)
     errs = fb.trace(_in_context(f, rule, text, facts), f, rule)
-    assert any("of the 2 signs stand out" in e or "how many signs" in e for e in errs), errs
+    assert any("of the 2 signs stand out" in e or "how many signs" in e or "sign stands out, but" in e
+               for e in errs), errs
 
 
 @pytest.mark.parametrize("scenario, text, facts", [
@@ -1046,6 +1070,16 @@ def test_a_count_of_signs_must_match_the_clip(scenario, text, facts, rule):
     ("overstride_entered", "Both signs stand out, so overstriding is likely.", ["verdict", "reach", "shin"]),
     ("clean", "Neither sign stands out.", ["verdict"]),
     ("clean", "None of the signs stood out from reference runners at this speed.", ["verdict", "reach", "shin"]),
+    ("clean", "Neither of your signs stood out.", ["verdict"]),
+    ("clean", "No clear sign stood out from reference runners.", ["verdict"]),
+    ("clean", "Not one sign stands out.", ["verdict"]),
+    ("clean", "No clear signs were detected in this clip.", ["verdict"]),
+    ("overstride_entered", "Both of your signs stand out.", ["verdict"]),
+    ("overstride_entered", "The two signs both stand out.", ["verdict"]),
+    ("overstride_entered", "Each sign stands out, so overstriding is likely.", ["verdict"]),
+    ("overstride_entered", "The signs stand out from reference runners.", ["verdict"]),
+    ("overstride_entered", "Both signs were found in your running.", ["verdict"]),
+    ("overstride_estimated", "One of your two signs stands out, so overstriding is possible.", ["verdict"]),
 ])
 def test_a_true_count_of_signs_passes_whatever_it_cites(scenario, text, facts, rule):
     f = findings_for(scenario)

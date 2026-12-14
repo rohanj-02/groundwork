@@ -1139,24 +1139,41 @@ def _sign_statuses(findings: dict) -> dict[str, str]:
     return {s["id"]: sign_status(s, v["possible_percentile"], v["likely_percentile"]) for s in v["signs"]}
 
 
-# A count of signs as the subject of a clause: "both signs", "neither sign", "none of the signs", "only one of the
-# two signs". Not "no sign of overstriding", which is about the verdict.
+# A count of signs as the subject of a clause: any quantifier before "sign(s)", with up to an article or possessive,
+# "two" and one other word between ("both signs", "both of your signs", "the two signs", "each sign", "2 signs",
+# "neither of the two signs", "no clear sign", "only one of your two signs"). Not "no sign of overstriding", which
+# is about the verdict. With no quantifier, "the signs" are both signs (_SIGNS).
 _SIGN_COUNT = re.compile(
-    r"\b(?:(both)(?:\s+of\s+the)?(?:\s+(?:two|2))?\s+signs"
-    r"|(neither)(?:\s+of\s+the(?:\s+(?:two|2))?)?\s+signs?|(none)\s+of\s+the(?:\s+(?:two|2))?\s+signs|(no)\s+signs?"
-    r"|(?:only\s+|just\s+)?(one|1|a\s+single)(?:\s+of\s+the(?:\s+(?:two|2))?)?\s+signs?)\b(?!\s+of\b)")
-_COUNT_OF = {"both": 2, "neither": 0, "none": 0, "no": 0, "one": 1, "1": 1, "a single": 1}
+    r"\b(?:only\s+|just\s+)?(both|each|every|all|two|2|neither|none|no|zero|not\s+one|not\s+a\s+single|one|1|"
+    r"a\s+single)(?:\s+of)?(?:\s+(?:the|your|these|those|its|my))?(?:\s+(?:two|2))?(?:\s+(?!of\b|signs?\b)[a-z]+)?"
+    r"\s+signs?\b(?!\s+of\b)")
+_COUNT_OF = {"both": 2, "each": 2, "every": 2, "all": 2, "two": 2, "2": 2, "neither": 0, "none": 0, "no": 0,
+             "zero": 0, "not one": 0, "not a single": 0, "one": 1, "1": 1, "a single": 1}
+_SIGNS = re.compile(r"\bsigns\b(?!\s+of\b)")
+# With a count of signs as its subject, a verb of finding says how many stand out: "both signs were found", "neither
+# sign was detected", "your running shows both signs".
+DETECTED = re.compile(r"\b(?:found|detected|present|seen|shown|visible|evident|observed|identified|shows?|showed|"
+                      r"appears?|appeared)\b")
+# ... only where it is attached to the count: after it, with only auxiliaries and adverbs between ("neither sign was
+# clearly detected"), or right before it ("shows both signs"); not the "detected" of "no overstriding was detected"
+_AFTER_COUNT = re.compile(r"\s+(?:(?:was|were|is|are|has|have|had|been|be|being|clearly|also|really|actually|not|"
+                          r"never|\w+n't)\s+){0,4}")
+_BEFORE_COUNT = re.compile(r"\s+(?:(?:clearly|also|really|actually)\s+)?")
 
 
-def _direction_claims(c: str) -> list[tuple[str, int, int]]:
+def _direction_claims(c: str, count: tuple[int, int] | None = None) -> list[tuple[str, int, int]]:
     """(claim, start, end) of every direction phrase in clause `c`, before any negation, in order of position.
 
     Phrases are read in the order of _DIRECTION_RX, the engine's own first, and one inside a phrase already read (the
-    "usual" of "outside the usual range") is not read again. Linear in the clause."""
+    "usual" of "outside the usual range") is not read again. `count`: the span of a count of signs that is the
+    clause's subject; a verb of finding attached to it (DETECTED) claims raised too. Linear in the clause."""
     seen = bytearray(len(c))
     out = []
-    for rx, claim in _DIRECTION_RX:
+    for rx, claim in _DIRECTION_RX + ([(DETECTED, "raised")] if count else []):
         for m in rx.finditer(c):
+            if rx is DETECTED and not (_AFTER_COUNT.fullmatch(c, count[1], m.start())
+                                       or _BEFORE_COUNT.fullmatch(c, m.end(), count[0])):
+                continue
             if not any(seen[m.start():m.end()]):
                 seen[m.start():m.end()] = b"\x01" * (m.end() - m.start())
                 out.append((claim, m.start(), m.end()))
@@ -1178,13 +1195,17 @@ def _direction_errors(text: str, status: dict[str, str], cited: list[str] = ()) 
     out_lo = sum(st == "unusual" for st in status.values())          # signs that stand out
     out_hi = out_lo + sum(st == "raised" for st in status.values())  # ... counting borderline ones
     for sent in _sentences(text.lower()):
+        # the engine's quoted hypotheticals ('the signs would read "not detected" at the fast end') claim nothing
+        hyp = _mask(sent, [m.span() for m in HYPOTHETICAL.finditer(sent)])
+        sent = "".join(" " if hyp[i] else ch for i, ch in enumerate(sent))
         for c in _clauses(sent):
             q = _SIGN_COUNT.search(c) if status else None
             named = [sid for sid, rx in SIGN_WORDS.items() if rx.search(c) and sid in status]
+            both = None if named or q or not status else _SIGNS.search(c)            # "the signs stand out"
             other = not named and OTHER_SUBJECT.search(c)
-            signs = named or ([] if q or other else [sid for sid in cited if sid in status])
-            claims, governing = [], []                  # (claim after any negation, phrase's own word, negated by q)
-            for word, a, _ in _direction_claims(c):
+            signs = named or (list(status) if both else [] if q or other else [sid for sid in cited if sid in status])
+            claims, governing = [], [q.span()] if q else []   # (claim after negation, phrase's own word, negated by q)
+            for word, a, _ in _direction_claims(c, count=(q or both).span() if q or both else None):
                 lo = max(0, a - _DIR_WINDOW)                   # a bounded look back keeps this linear
                 before = c[lo:a]
                 affirm = _AFFIRM.search(before)
@@ -1201,7 +1222,7 @@ def _direction_errors(text: str, status: dict[str, str], cited: list[str] = ()) 
                 errs += [f"summary does not say clearly which way the {sid} sign goes" for sid in signs] or \
                         ["summary does not say clearly how many signs stand out"]
             if q:
-                k = _COUNT_OF[re.sub(r"\s+", " ", next(g for g in q.groups() if g))]
+                k = _COUNT_OF[re.sub(r"\s+", " ", q.group(1))]
                 for claim, word, by_q in claims:
                     if claim != word and not by_q:             # "both signs did not stand out": not both, or neither?
                         errs.append("summary does not say clearly how many signs stand out")
