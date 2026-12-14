@@ -93,27 +93,41 @@ def sign_status(s: dict, possible: float, likely: float) -> str:
     return "usual"
 
 
+# Which way a sign points, in words: one table for the engine and the checker. The engine writes a sign's status
+# with the phrase filed under its claim (STATUS_TEXT, _sign_phrase), and the checker reads each phrase back as that
+# claim (_direction_claims). So the engine's own words for one status ("closer under your hips than most" for a low
+# reach) cannot be read as another. A status's claim is STATUS_CLAIM.
+DIRECTION_WORDS = {
+    "raised": {"generic": "higher than most", "reach_ic": "further ahead of your hips than most",
+               "tibia_lr": "more extended just after landing than most"},
+    "usual": {"generic": "within the usual range", "reach_ic": "within the usual distance ahead of your hips",
+              "tibia_lr": "within the usual range"},
+    "low": {"generic": "lower than most", "reach_ic": "closer under your hips than most", "tibia_lr": "lower than most"},
+}
+STATUS_CLAIM = {"unusual": "raised", "raised": "raised", "usual": "usual", "low": "low"}
+_DW = DIRECTION_WORDS
 STATUS_TEXT = {
-    "unusual": "stands out: higher than most reference runners at this speed",
-    "raised": "somewhat higher than most reference runners at this speed",
-    "usual": "within the usual range for reference runners at this speed",
-    "low": "lower than most reference runners at this speed (not a sign of overstriding)",
+    "unusual": f"stands out: {_DW['raised']['generic']} reference runners at this speed",
+    "raised": f"somewhat {_DW['raised']['generic']} reference runners at this speed",
+    "usual": f"{_DW['usual']['generic']} for reference runners at this speed",
+    "low": f"{_DW['low']['generic']} reference runners at this speed (not a sign of overstriding)",
 }
 
 
 def _sign_phrase(s: dict, status: str) -> str:
     """Clause for the summary: what the value says, with its number and percentile."""
     num = f"{_with_unit(s['median'], s['unit'])}, {_ordinal(s['percentile'])}"
+    words = {st: _DW[claim].get(s["id"]) for st, claim in STATUS_CLAIM.items()}
     if s["id"] == "reach_ic":
-        return {"unusual": f"your foot landed further ahead of your hips than most reference runners at a similar speed ({num})",
-                "raised": f"your foot landed somewhat further ahead of your hips than most reference runners at a similar speed ({num})",
-                "usual": f"your foot landed within the usual distance ahead of your hips ({num})",
-                "low": f"your foot landed closer under your hips than most reference runners ({num})"}[status]
+        return {"unusual": f"your foot landed {words['unusual']} reference runners at a similar speed ({num})",
+                "raised": f"your foot landed somewhat {words['raised']} reference runners at a similar speed ({num})",
+                "usual": f"your foot landed {words['usual']} ({num})",
+                "low": f"your foot landed {words['low']} reference runners ({num})"}[status]
     if s["id"] == "tibia_lr":
-        return {"unusual": f"your shin was more extended just after landing than most reference runners ({num})",
-                "raised": f"your shin was somewhat more extended just after landing than most reference runners ({num})",
-                "usual": f"your shin angle just after landing was within the usual range ({num})",
-                "low": f"your shin angle just after landing was lower than most reference runners ({num})"}[status]
+        return {"unusual": f"your shin was {words['unusual']} reference runners ({num})",
+                "raised": f"your shin was somewhat {words['raised']} reference runners ({num})",
+                "usual": f"your shin angle just after landing was {words['usual']} ({num})",
+                "low": f"your shin angle just after landing was {words['low']} reference runners ({num})"}[status]
     return f"{s['label'].lower()}: {num}"
 
 
@@ -1076,9 +1090,27 @@ def _stated_confidence(text: str) -> tuple[list[str], list[str]]:
     return said, denied
 SIGN_WORDS = {"reach_ic": re.compile(r"\b(?:foot|feet|reach\w*|ahead|in front)\b", re.I),
               "tibia_lr": re.compile(r"\b(?:shin|tibia|lower leg)\b", re.I)}
-RAISED = re.compile(r"\b(?:unusual\w*|stands? out|stood out|higher than most|further ahead|more extended|well above|"
-                    r"above most|larger than most|more than most|too (?:far|much|long)|(?:well|far) ahead)\b", re.I)
+# Direction phrases by claim. "outside / above / beyond the usual range", "higher than usual" and "far from typical"
+# are read whole, as raised, before "usual" is read on its own; the engine's own phrases (DIRECTION_WORDS) first.
+_NORM = r"(?:the\s+)?(?:usual|typical|normal|average)\b"
+RAISED = re.compile(r"\b(?:unusual\w*|atypical\w*|stands? out|stood out|standing out|higher than most|further ahead|"
+                    r"farther ahead|more extended|well above|above most|larger than most|more than most|"
+                    r"too (?:far|much|long)|(?:well|far) ahead)\b"
+                    r"|\b(?:outside|above|beyond|out\s+of)\s+(?:of\s+)?" + _NORM +
+                    r"|\b(?:higher|more|greater|larger|bigger|further|farther)\s+than\s+(?:is\s+)?" + _NORM +
+                    r"|\b(?:far|different)\s+from\s+" + _NORM + r"|\banything\s+but\s+" + _NORM, re.I)
+LOW = re.compile(r"\b(?:lower|smaller|shorter|less)\s+than\s+(?:most\b|(?:is\s+)?" + _NORM + r")"
+                 r"|\bbelow\s+(?:most\b|" + _NORM + r")|\bless\s+extended\b"
+                 r"|\bcloser\s+(?:under|beneath|to\s+(?:your\s+|the\s+)?(?:hips?|body))\b", re.I)
 USUAL = re.compile(r"\b(?:usual|typical|normal|within)\b", re.I)
+_DIRECTION_RX = ([(re.compile(r"\b" + r"\s+".join(map(re.escape, p.split())) + r"\b"), claim)
+                  for claim, p in sorted({(c, p) for c, ps in DIRECTION_WORDS.items() for p in ps.values()},
+                                         key=lambda cp: -len(cp[1]))]
+                 + [(RAISED, "raised"), (LOW, "low"), (USUAL, "usual")])
+# a negation flips a claim: "not typical" is raised, "did not stand out" usual, "not lower than most" not low
+_FLIP = {"raised": "usual", "usual": "raised", "low": "not_low"}
+# A clause about another measurement ("your step rate was lower than most") is not read as a sign's direction.
+OTHER_SUBJECT = re.compile(r"\b(?:knees?|step\s+rate|cadence|strides?|step\s+length)\b", re.I)
 # a negation that governs the direction phrase right after it: "not typical", "did not stand out", "nothing like a usual"
 _DIR_NEG = re.compile(r"(?:\b(?:not|no|nothing|never|hardly|neither|nor|without)|n't)\s+(?:[\w']+\s+){0,2}$", re.I)
 SIGN_OF_FACT = {"reach": "reach_ic", "shin": "tibia_lr"}
@@ -1116,15 +1148,31 @@ _SIGN_COUNT = re.compile(
 _COUNT_OF = {"both": 2, "neither": 0, "none": 0, "no": 0, "one": 1, "1": 1, "a single": 1}
 
 
+def _direction_claims(c: str) -> list[tuple[str, int, int]]:
+    """(claim, start, end) of every direction phrase in clause `c`, before any negation, in order of position.
+
+    Phrases are read in the order of _DIRECTION_RX, the engine's own first, and one inside a phrase already read (the
+    "usual" of "outside the usual range") is not read again. Linear in the clause."""
+    seen = bytearray(len(c))
+    out = []
+    for rx, claim in _DIRECTION_RX:
+        for m in rx.finditer(c):
+            if not any(seen[m.start():m.end()]):
+                seen[m.start():m.end()] = b"\x01" * (m.end() - m.start())
+                out.append((claim, m.start(), m.end()))
+    return sorted(out, key=lambda t: t[1])
+
+
 def _direction_errors(text: str, status: dict[str, str], cited: list[str] = ()) -> list[str]:
     """Does the text describe each sign the way the engine computed it?
 
-    Each direction phrase claims "raised" or "usual"; a negation that governs it ("not typical", "did not stand out")
-    flips the claim. The claims hold for every sign the clause names, or, with none named, for the signs the sentence
-    cites (`cited`). A clause whose subject is a count of signs ("both signs stand out", "only one of the two signs
-    stands out") is checked as a count against the clip instead. A negation in the clause that governs neither a
-    direction phrase nor the verdict leaves the direction unclear ("It is not true that your foot landed within the
-    usual range"), and that is rejected too."""
+    Each direction phrase claims "raised", "usual" or "low" (_direction_claims); a negation that governs it ("not
+    typical", "did not stand out", "not lower than most") flips the claim. The claims hold for every sign the clause
+    names, or, with none named, for the signs the sentence cites (`cited`), unless the clause is about another
+    measurement (OTHER_SUBJECT). A clause whose subject is a count of signs ("both signs stand out", "only one of the
+    two signs stands out") is checked as a count against the clip instead. A negation in the clause that governs
+    neither a direction phrase nor the verdict leaves the direction unclear ("It is not true that your foot landed
+    within the usual range"), and that is rejected too."""
     errs = []
     n_signs = len(status)
     out_lo = sum(st == "unusual" for st in status.values())          # signs that stand out
@@ -1133,19 +1181,19 @@ def _direction_errors(text: str, status: dict[str, str], cited: list[str] = ()) 
         for c in _clauses(sent):
             q = _SIGN_COUNT.search(c) if status else None
             named = [sid for sid, rx in SIGN_WORDS.items() if rx.search(c) and sid in status]
-            signs = named or ([] if q else [sid for sid in cited if sid in status])
+            other = not named and OTHER_SUBJECT.search(c)
+            signs = named or ([] if q or other else [sid for sid in cited if sid in status])
             claims, governing = [], []                  # (claim after any negation, phrase's own word, negated by q)
-            for rx, word in ((RAISED, "raised"), (USUAL, "usual")):
-                for m in rx.finditer(c):
-                    lo = max(0, m.start() - _DIR_WINDOW)       # a bounded look back keeps this linear
-                    before = c[lo:m.start()]
-                    affirm = _AFFIRM.search(before)
-                    neg = None if affirm else (_NEITHER_NOR.search(before) or _DIR_NEG.search(before))
-                    for g in (affirm, neg):
-                        if g:
-                            governing.append((lo + g.start(), m.start()))
-                    by_q = bool(neg and q and q.start() <= lo + neg.start() < q.end())
-                    claims.append((word if not neg else {"raised": "usual", "usual": "raised"}[word], word, by_q))
+            for word, a, _ in _direction_claims(c):
+                lo = max(0, a - _DIR_WINDOW)                   # a bounded look back keeps this linear
+                before = c[lo:a]
+                affirm = _AFFIRM.search(before)
+                neg = None if affirm else (_NEITHER_NOR.search(before) or _DIR_NEG.search(before))
+                for g in (affirm, neg):
+                    if g:
+                        governing.append((lo + g.start(), a))
+                by_q = bool(neg and q and q.start() <= lo + neg.start() < q.end())
+                claims.append((_FLIP[word] if neg else word, word, by_q))
             if not claims or not (signs or q):
                 continue
             governed = _mask(c, governing + [m.span() for m in NEG_GOVERNS.finditer(c)])
@@ -1158,15 +1206,25 @@ def _direction_errors(text: str, status: dict[str, str], cited: list[str] = ()) 
                     if claim != word and not by_q:             # "both signs did not stand out": not both, or neither?
                         errs.append("summary does not say clearly how many signs stand out")
                         continue
+                    if word == "low":                          # k signs lower than most: at most n - k stand out
+                        if out_lo > n_signs - k:
+                            errs.append(f"summary says {k} of the {n_signs} signs are lower than most (the engine "
+                                        f"found {out_lo} standing out)")
+                        continue
                     said_out = k if word == "raised" else n_signs - k
                     if not out_lo <= said_out <= out_hi:
                         errs.append(f"summary says {said_out} of the {n_signs} signs stand out (the engine found "
                                     f"{out_lo})")
+            said = {cl for cl, _, _ in claims}
             for sid in signs:
-                if any(cl == "raised" for cl, _, _ in claims) and status[sid] in ("usual", "low"):
+                if "raised" in said and status[sid] in ("usual", "low"):
                     errs.append(f"summary says the {sid} sign stands out, but it does not")
-                if any(cl == "usual" for cl, _, _ in claims) and status[sid] == "unusual":
+                if "usual" in said and status[sid] == "unusual":
                     errs.append(f"summary says the {sid} sign is usual, but it stands out")
+                if "low" in said and status[sid] in ("unusual", "raised"):
+                    errs.append(f"summary says the {sid} sign is lower than most, but it is not")
+                if "not_low" in said and status[sid] == "low":
+                    errs.append(f"summary says the {sid} sign is not lower than most, but it is")
     return errs
 
 
@@ -1175,8 +1233,9 @@ def _sentences(text: str) -> list[str]:
 
 
 def _clauses(sentence: str) -> list[str]:
-    return [c for c in re.split(r",?\s+(?:but|while|whereas|although|though|yet)\s+|;|:\s+|,\s+(?:and|so)\s+",
-                                sentence) if c.strip()]
+    # "anything but typical", "nothing but unusual", "all but usual": not a contrast, so not a clause break
+    return [c for c in re.split(r",?\s+(?:(?<!\banything\s)(?<!\bnothing\s)(?<!\ball\s)but|while|whereas|although|"
+                                r"though|yet)\s+|;|:\s+|,\s+(?:and|so)\s+", sentence) if c.strip()]
 
 
 def validate(reply: dict, findings: dict, rule: dict) -> list[str]:
@@ -1461,12 +1520,15 @@ def auto_trace(text: str, findings: dict, rule: dict) -> list[dict]:
     for sent in _sentences(text):
         read = _normalise(sent)                                   # matched as trace() will read it
         ids = [fid for fid, fc in facts.items() if fid in TOPIC and TOPIC[fid].search(read)]
-        for num, unit in _numbers_with_units(read):
-            key = unit if unit in STRICT_UNITS else "any"
+        nums = [(num, unit if unit in STRICT_UNITS else "any") for num, unit in _numbers_with_units(read)]
+        for num, key in nums:
             if not _is_grounded(num, [x for i in ids for x in facts[i]["values"].get(key, [])]):
-                owner = next((fid for fid, fc in facts.items() if _is_grounded(num, fc["values"].get(key, []))), None)
-                if owner:
-                    ids.append(owner)
+                # a number several facts hold (a reference label such as "25th") goes to the fact that holds the
+                # most of the sentence's numbers, so a shin sentence is not credited to the foot
+                owners = [fid for fid, fc in facts.items() if _is_grounded(num, fc["values"].get(key, []))]
+                if owners:
+                    ids.append(max(owners, key=lambda fid: sum(_is_grounded(n, facts[fid]["values"].get(k, []))
+                                                               for n, k in nums)))
         if not ids or not any(_states(read, i, facts[i]) for i in ids):
             best = max(facts, key=lambda fid: len(_content(read) & _content(facts[fid]["about"])))
             ids.append(best)

@@ -531,6 +531,24 @@ DIRECTION_REJECTS = [
     ("overstride_estimated", "Your foot landed in a usual position, not far from other runners.", ["reach"]),
     ("overstride_estimated", "Your foot landed within the typical range, no different from other runners.", ["reach"]),
     ("overstride_estimated", "Your foot did not land further ahead than most runners.", ["reach"]),
+    # "outside / above / beyond the usual range" is not "usual" (cycle 4, finding 2); the shin is usual here
+    ("overstride_estimated", "Your shin angle just after landing was outside the usual range for reference runners.",
+     ["shin"]),
+    ("overstride_estimated", "Your shin angle just after landing was above the usual range.", ["shin"]),
+    ("overstride_estimated", "Your shin angle just after landing was beyond the normal range for runners at this "
+                             "speed.", ["shin"]),
+    ("overstride_estimated", "Your shin angle just after landing was higher than usual.", ["shin"]),
+    ("overstride_estimated", "Your shin angle just after landing was far from typical.", ["shin"]),
+    ("overstride_estimated", "Your shin angle just after landing was anything but typical.", ["shin"]),
+    # the engine's own "low" wording for a sign that stands out (both stand out here)
+    ("overstride_entered", "Your foot landed closer under your hips than most reference runners.", ["reach"]),
+    ("overstride_entered", "Your shin angle just after landing was lower than most reference runners.", ["shin"]),
+    ("overstride_entered", "Your foot landed closer under your hips than most reference runners, and your shin angle "
+                           "just after landing was lower than most.", ["reach", "shin"]),
+    ("overstride_entered", "Your shin angle just after landing was below most reference runners.", ["shin"]),
+    ("overstride_entered", "Your shin angle just after landing was less extended than most reference runners.",
+     ["shin"]),
+    ("clean", "Your shin angle just after landing was not lower than most reference runners.", ["shin"]),  # it is
 ]
 
 
@@ -538,7 +556,49 @@ DIRECTION_REJECTS = [
 def test_a_sign_direction_is_checked_through_negations_and_pairs(scenario, text, facts, rule):
     f = findings_for(scenario)
     errs = fb.trace(_verdict_reply(f, rule, text, facts=facts), f, rule)
-    assert any("sign stands out, but" in e or "sign is usual, but" in e or "which way" in e for e in errs), errs
+    assert any("sign stands out, but" in e or "sign is usual, but" in e or "which way" in e
+               or "lower than most, but" in e for e in errs), errs
+
+
+@pytest.mark.parametrize("status", ["unusual", "raised", "usual", "low"])
+@pytest.mark.parametrize("sid", ["reach_ic", "tibia_lr"])
+def test_the_engines_direction_words_read_as_their_own_status(sid, status):
+    """One table (DIRECTION_WORDS) gives the engine its words and the checker its reading, so the engine's phrase
+    for each status is read as that status's claim, and as nothing else."""
+    sign = next(s for s in findings_for("overstride_entered")["verdict"]["signs"] if s["id"] == sid)
+    for phrase in (fb._sign_phrase(sign, status), fb.STATUS_TEXT[status].split(" (")[0]):
+        assert {c for c, _, _ in fb._direction_claims(phrase.lower())} == {fb.STATUS_CLAIM[status]}, phrase
+
+
+@pytest.mark.parametrize("scenario, text, facts", [
+    ("clean", "Your shin angle just after landing was lower than most reference runners.", ["shin"]),
+    ("clean", "Your shin angle just after landing was below most reference runners.", ["shin"]),
+    ("clean", "Your shin angle just after landing was within the usual range.", ["shin"]),     # low: lenient
+    ("clean", "Your foot landed within the usual distance ahead of your hips.", ["reach"]),
+    ("overstride_estimated", "Your shin angle just after landing was within the usual range.", ["shin"]),
+    ("overstride_estimated", "Your foot landed further ahead of your hips than most, outside the usual range.",
+     ["reach"]),
+    ("overstride_entered", "Your shin angle just after landing was not lower than most reference runners.", ["shin"]),
+])
+def test_a_low_or_outside_sign_described_the_right_way_passes(scenario, text, facts, rule):
+    f = findings_for(scenario)
+    assert fb.trace(_in_context(f, rule, text, facts), f, rule) == []
+
+
+def test_auto_trace_credits_a_shared_number_to_the_fact_that_holds_the_sentence(rule):
+    f = build_findings(make_runner(gait="treadmill", reach_ic=0.3, fps=30.0)[0], 4.0, 175.0)[0]
+    sent = fb._sentences(fb.fact_table(f, rule)["shin"]["about"])[1]
+    assert sent.startswith("reference runners at this speed") and "25th" in sent
+    ids = fb.auto_trace(sent, f, rule)[0]["facts"]
+    assert "shin" in ids and "reach" not in ids, ids
+
+
+def test_a_clause_about_another_measurement_is_not_read_as_a_sign():
+    """"Your step rate was lower than most" says nothing about the foot the sentence also cites."""
+    status = fb._sign_statuses(findings_for("overstride_entered"))
+    text = "your foot landed further ahead than most, and your step rate was lower than most."
+    assert fb._direction_errors(text, status, ["reach_ic"]) == []
+    assert fb._direction_errors("your knee was straighter, and it was lower than most.", status, ["reach_ic"])
 
 
 @pytest.mark.parametrize("scenario, text, facts", [
@@ -1146,6 +1206,10 @@ def test_a_shin_angle_keeps_its_direction(text, ok, rule):
     # speed entered, height not, ends that differ: 'the reading could be "X" or "Y"' (cycle 4, finding 8)
     (0.26, 30.0, 2.5, None, "change.1", "within the current range", "not_detected"),
     (0.39, 30.0, 3.0, None, "change.1", "within the current range", "possible"),
+    # a shin sentence whose reference labels ("25th to 75th") every sign holds: credited to the shin, so its "lower
+    # than most" is not read as the foot's (cycle 4, finding 2)
+    (0.30, 30.0, 4.0, 175.0, "shin", "reference runners at this speed", "not_detected"),
+    (0.35, 30.0, 4.0, None, "shin", "reference runners at this speed", "possible"),
 ])
 def test_engine_sentences_naming_a_level_or_a_negation_still_trace(reach, fps, speed, height, fid, start, level, rule):
     """Restated as written, citing the facts auto_trace finds and the fact it came from (the reviewer's sweep)."""
