@@ -103,12 +103,19 @@ metrics; unverifiable wording is rejected and replaced by a template".
 
 ## Tests
 
-- `tests/test_trace.py` has 45 tests:
-  - the engine's own template sentences trace in every scenario (so the checker does not reject the truth);
-  - hand-written faithful replies pass;
-  - eleven planted faults are each rejected: an invented number, a number borrowed from another fact, a wrong unit,
+- `tests/test_trace.py` has 111 tests:
+  - the engine's own template sentences trace in every scenario and on the four sample clips, with and without the
+    speed and height entered (so the checker does not reject the truth);
+  - hand-written faithful replies pass, including "no overstriding was detected", "this check covers overstriding
+    only", "could not be judged", a correct value written without its leading zero, and counts said as counts;
+  - fourteen planted faults are each rejected: an invented number, a number borrowed from another fact, a wrong unit,
     an uncited topic, no facts, an unknown fact, filler, a wrong direction, an overstated verdict, an invented cue,
-    and a cue that does not fit the clip;
+    a cue that does not fit the clip, two decimals written without their leading zero, and a digit glued to a full
+    stop;
+  - added after the first review: plain assertions of overstriding on not-detected and refused clips; a usual reach
+    called "too far ahead"; a percentile's mirror given as a percentile; numbers in another unit (seconds,
+    milliseconds, frames); "two times", "2 times", "1.5x" and "½"; the verdict's sign counts reused as "1 in 2
+    runners"; cue ids that are not strings; and a checker error, which falls back to the template;
   - malformed replies are rejected;
   - a refused clip cannot gain a measurement.
 - `tests/test_feedback_llm.py` and `tests/test_llm.py` (mocked) check that the model's reply goes through `trace`
