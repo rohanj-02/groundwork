@@ -2,8 +2,9 @@
 
 By default, Groundwork's feedback is a fixed template written by the engine. When a language model is used (local
 Ollama or a hosted API, see the README), it only rewords that feedback. Its reply is shown only if the checker in
-`src/gaitcoach/feedback.py` (`trace`, which also runs `validate`) finds nothing wrong. After two rejected replies,
-the template is shown instead, and the report says which wording source was used.
+`src/gaitcoach/feedback.py` (`trace`, which also runs `validate`) finds nothing wrong. A reply the checker cannot
+process (an unexpected shape) counts as rejected; it never stops the analysis. After two rejected replies, the
+template is shown instead, and the report says which wording source was used.
 
 ## How a reply is checked
 
@@ -50,7 +51,7 @@ any of these fails.
 
 **On the whole text (`validate`):**
 
-5. Cue ids are known, fit the verdict and fit this clip. At least one is chosen when any are available. The advice
+5. Cue ids are strings, are known, fit the verdict and fit this clip. At least one is chosen when any are available. The advice
    text itself is never written by the model; it comes from `rules/overstride.yaml` with its evidence tier and
    citations.
 6. No diagnostic, injury, outcome or health terms; no claim that a change would reduce load or impact; no

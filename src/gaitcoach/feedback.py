@@ -890,7 +890,9 @@ def validate(reply: dict, findings: dict, rule: dict) -> list[str]:
     if len(set(map(str, cue_ids))) != len(cue_ids):
         errs.append("duplicate cue ids")
     for cid in cue_ids:
-        if cid not in known:
+        if not isinstance(cid, str):                       # e.g. {"id": "cadence_up"}, a common JSON-mode shape
+            errs.append(f"cue id is not a string: {cid!r}"[:80])
+        elif cid not in known:
             errs.append(f"unknown cue id: {cid}")
         elif level not in known[cid]["when"]:
             errs.append(f"cue {cid} does not apply to verdict {level}")
@@ -1228,7 +1230,10 @@ def llm_feedback(findings: dict, rule: dict, cfg, timeout: float = 120.0) -> dic
         except Exception as e:  # server down, bad JSON, timeout, refused key (llm.chat strips the key)
             rejected.append([f"{type(e).__name__}: {e}"[:200]])
             break
-        errs = trace(reply, findings, rule)
+        try:
+            errs = trace(reply, findings, rule)
+        except Exception as e:  # a reply shape the checker did not foresee is a rejection, never a crash
+            errs = [f"reply could not be checked ({type(e).__name__})"]
         if not errs:
             sents = [{"text": x["text"].strip(), "facts": [str(i) for i in x["facts"]]} for x in reply["sentences"]]
             return {"summary": " ".join(x["text"] for x in sents), "cue_ids": reply["cue_ids"], "trace": sents,

@@ -338,3 +338,35 @@ def test_counts_said_as_counts_still_trace(text, facts, possible, rule):
 
 def test_every_recognised_unit_is_strict():
     assert {name for name, _ in fb._UNIT_RE} == fb.STRICT_UNITS
+
+
+# ---------------------------------------------------------------- malformed cue ids (finding 5)
+
+@pytest.mark.parametrize("bad", [[{"id": "cadence_up"}], [["cadence_up"]], [None], [3]])
+def test_cue_ids_that_are_not_strings_are_rejected_not_raised(bad, possible, rule):
+    reply = _reply(*BASE, cue_ids=bad, f=possible, rule=rule)
+    assert any("cue id is not a string" in e for e in fb.trace(reply, possible, rule))
+
+
+def test_a_malformed_cue_id_from_a_hosted_model_falls_back_to_the_template(monkeypatch, possible, rule):
+    from gaitcoach import llm
+    from gaitcoach.pipeline import attach_feedback
+    cue = fb.available_cue_ids(possible, rule)[0]
+    reply = {"sentences": [{"text": "Overstriding is possible in this clip.", "facts": ["verdict"]}],
+             "cue_ids": [{"id": cue}]}
+    monkeypatch.setattr(llm, "chat", lambda cfg, messages, timeout=120.0: __import__("json").dumps(reply))
+    f = {k: v for k, v in possible.items() if k != "feedback"}
+    attach_feedback(f, rule, llm.LLMConfig("openai", "some-model", "https://example.invalid/v1", "sk-test"))
+    assert f["feedback"]["source"] == "template"
+    assert any("cue id is not a string" in e for errs in f["feedback"]["rejected"] for e in errs)
+
+
+def test_any_checker_error_counts_as_a_rejection(monkeypatch, possible, rule):
+    def broken(*a, **k):
+        raise KeyError("something the checker did not foresee")
+    cfg = _model_says(monkeypatch, {"sentences": [{"text": "Overstriding is possible.", "facts": ["verdict"]}],
+                                    "cue_ids": []})
+    monkeypatch.setattr(fb, "trace", broken)
+    out = fb.llm_feedback(possible, rule, cfg)
+    assert out["source"] == "template" and len(out["rejected"]) == 2
+    assert all("could not be checked" in errs[0] for errs in out["rejected"])
