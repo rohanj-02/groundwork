@@ -1055,6 +1055,18 @@ VERDICT_EVERYWHERE = [
     ("overstride_estimated", "It is clearly there, and both signs show it.", ["verdict"]),
     ("overstride_estimated", "Your foot landing clearly shows it.", ["reach"]),
     ("overstride_entered", "Your foot landing clearly shows it.", ["verdict", "reach"]),
+    # a quoted hypothetical the engine did not compute for this clip (cycle 5, finding 4): both speed ends are "not
+    # detected" on the clean clip, "likely" on the entered one; the landings read the same throughout
+    ("clean", 'At the fast end of your speed range, the signs would read "likely".', ["verdict"]),
+    ("clean", 'The signs would read "likely" at the fast end.', ["verdict"]),
+    ("clean", 'Your signs would read "possible" at the slow end and "likely" at the fast end.', ["verdict"]),
+    ("clean", 'Within the current range the reading could be "likely" or "possible".', ["verdict"]),
+    ("clean", 'Across the middle half of your landings the signs would read from "not detected" to "possible".',
+     ["verdict"]),
+    ("overstride_entered", 'The signs would read "not detected" at the slow end.', ["verdict"]),
+    ("overstride_entered", 'Within the current range the reading could be "not detected" or "likely".', ["verdict"]),
+    ("overstride_estimated", 'Entering the treadmill speed is needed before the result can be stated as "likely".',
+     ["verdict"]),
 ]
 
 
@@ -1105,6 +1117,10 @@ def test_verdict_wording_is_checked_in_every_sentence(scenario, text, facts, rul
     ("overstride_entered", "Your foot landing is consistent with it.", ["verdict", "reach"]),
     ("overstride_entered", "Beyond the two signs, this check makes no assessment of the rest of your running form.", ["verdict"]),
     ("overstride_entered", "There are signs of it in this clip.", ["verdict"]),
+    # the engine's own hypotheticals, as computed for the clip
+    ("clean", 'The signs would read "not detected" at the slow end and "not detected" at the fast end.', ["verdict"]),
+    ("overstride_entered", 'Across the middle half of your landings the signs would read from "likely" to "likely".',
+     ["verdict"]),
 ])
 def test_a_verdict_stated_as_computed_passes(scenario, text, facts, rule):
     f = findings_for(scenario)

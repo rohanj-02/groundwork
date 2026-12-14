@@ -1020,14 +1020,43 @@ INABILITY = re.compile(r"\b(?:could\s+not|couldn't|cannot|can't|was\s+not|wasn't
                        r"possible\s+to|not\s+able\s+to|unable\s+to)\s+(?:be\s+)?(?:judged?|assess(?:ed)?|checked?|told|tell|"
                        r"determined?|measured?|tracked|used)\b")
 # The engine's own hypotheticals name a level in quotes: 'the signs would read "possible" at the slow end and "not
-# detected" at the fast end', 'needed before the result can be stated as "likely"', 'within the current range the
-# reading could be "possible" or "not detected"'. Restated as written, they are not a claim about this clip, so
-# their quoted level words are not checked as one. Only these forms, with the quotes.
-_QUOTED_LEVEL = r'"(?:likely|possible|not detected)"'
-HYPOTHETICAL = re.compile(r"\bwould\s+read\s+(?:from\s+)?" + _QUOTED_LEVEL + r"(?:\s+at\s+the\s+\w+\s+end)?"
-                          r"(?:\s+(?:and|to)\s+" + _QUOTED_LEVEL + r"(?:\s+at\s+the\s+\w+\s+end)?)?"
-                          r"|\bbefore\s+the\s+result\s+can\s+be\s+stated\s+as\s+" + _QUOTED_LEVEL +
-                          r"|\breading\s+could\s+be\s+" + _QUOTED_LEVEL + r"\s+or\s+" + _QUOTED_LEVEL)
+# detected" at the fast end', 'across the middle half of them the signs would read from "possible" to "likely"',
+# 'needed before the result can be stated as "likely"', 'within the current range the reading could be "possible" or
+# "not detected"'. A hypothetical is set aside from the verdict rules only when its quoted levels are the ones the
+# engine computed for this clip (_readings: the level at each end of the speed range, across the middle half of the
+# landings, and whether "likely" is reachable). An invented one is read like any other words.
+_QL = r'"(likely|possible|not detected)"'
+_HYP_ENDS = re.compile(r"\bwould\s+read\s+" + _QL + r"\s+at\s+the\s+(slow|fast)\s+end"
+                       r"(?:\s+and\s+" + _QL + r"\s+at\s+the\s+(slow|fast)\s+end)?")
+_HYP_SPREAD = re.compile(r"\bwould\s+read\s+from\s+" + _QL + r"\s+to\s+" + _QL)
+_HYP_STATED = re.compile(r"\bbefore\s+the\s+result\s+can\s+be\s+stated\s+as\s+" + _QL)
+_HYP_EITHER = re.compile(r"\breading\s+could\s+be\s+" + _QL + r"\s+or\s+" + _QL)
+
+
+def _readings(findings: dict) -> dict:
+    """The levels the engine computed that its hypotheticals quote, in their quoted spelling."""
+    v = findings.get("verdict") or {}
+    ends, spread = v.get("level_at_speed_ends") or {}, v.get("level_across_landings") or {}
+    q = lambda x: (x or "").replace("_", " ")
+    return {"slow": q(ends.get("slow")), "fast": q(ends.get("fast")), "q25": q(spread.get("q25")),
+            "q75": q(spread.get("q75")), "likely": "likely" in ends.values() or v.get("uncapped_level") == "likely"}
+
+
+def _hypotheticals(s: str, readings: dict | None) -> list[tuple[int, int]]:
+    """Spans of the engine's quoted hypotheticals in `s` whose levels are the computed ones."""
+    if not readings:
+        return []
+    out = []
+    for m in _HYP_ENDS.finditer(s):
+        pairs = [(m.group(1), m.group(2))] + ([(m.group(3), m.group(4))] if m.group(3) else [])
+        if all(readings[end] == lv for lv, end in pairs):
+            out.append(m.span())
+    out += [m.span() for m in _HYP_SPREAD.finditer(s) if (m.group(1), m.group(2)) == (readings["q25"], readings["q75"])]
+    out += [m.span() for m in _HYP_STATED.finditer(s) if m.group(1) == "likely" and readings["likely"]]
+    out += [m.span() for m in _HYP_EITHER.finditer(s) if {m.group(1), m.group(2)} == {readings["slow"], readings["fast"]}]
+    return out
+
+
 CONTRAST = re.compile(r"\b(?:but|though|although|yet|however|still|nevertheless|nonetheless|except|which)\b")
 # "Verdict: overstriding is likely" is not a stated level: what follows "overstriding" is judged by the rules for
 # level words and mentions, like any other sentence.
@@ -1048,7 +1077,7 @@ _NOT_LIKELY = re.compile(r"\b(?:unlikely|improbabl\w*)\b|\bnot\s+(?:(?:very|so|t
                          r"(?:likely|probabl\w*)\b")
 
 
-def _verdict_errors(text: str, level: str, about: bool = False) -> list[str]:
+def _verdict_errors(text: str, level: str, about: bool = False, readings: dict | None = None) -> list[str]:
     """Is the verdict worded as computed, in every sentence of `text` (normalised, lower case)?
 
     `about`: every sentence is about the verdict (trace() passes it for a sentence that cites the verdict fact), so
@@ -1062,7 +1091,7 @@ def _verdict_errors(text: str, level: str, about: bool = False) -> list[str]:
             if said != level:
                 errs.append(f"summary states the verdict as {m.group(1)} (it is {level})")
         mentions = [m.start() for m in re.finditer("overstrid", s)]
-        hypothetical = _mask(s, [m.span() for m in HYPOTHETICAL.finditer(s)])
+        hypothetical = _mask(s, _hypotheticals(s, readings))
         if nothing:
             # Nothing was found (or judged). Every mention of overstriding must sit inside a statement that says so
             # (or that says what the check covers); no level word or hedge may stand outside one; and a sentence
@@ -1262,7 +1291,8 @@ def _direction_claims(c: str, count: tuple[int, int] | None = None) -> list[tupl
     return sorted(out, key=lambda t: t[1])
 
 
-def _direction_errors(text: str, status: dict[str, str], cited: list[str] = ()) -> list[str]:
+def _direction_errors(text: str, status: dict[str, str], cited: list[str] = (), readings: dict | None = None
+                      ) -> list[str]:
     """Does the text describe each sign the way the engine computed it?
 
     Each direction phrase claims "raised", "usual" or "low" (_direction_claims); a negation that governs it ("not
@@ -1278,7 +1308,7 @@ def _direction_errors(text: str, status: dict[str, str], cited: list[str] = ()) 
     out_hi = out_lo + sum(st == "raised" for st in status.values())  # ... counting borderline ones
     for sent in _sentences(text.lower()):
         # the engine's quoted hypotheticals ('the signs would read "not detected" at the fast end') claim nothing
-        hyp = _mask(sent, [m.span() for m in HYPOTHETICAL.finditer(sent)])
+        hyp = _mask(sent, _hypotheticals(sent, readings))
         sent = "".join(" " if hyp[i] else ch for i, ch in enumerate(sent))
         for c in _clauses(sent):
             q = _SIGN_COUNT.search(c) if status else None
@@ -1475,10 +1505,11 @@ def validate(reply: dict, findings: dict, rule: dict) -> list[str]:
             errs.append(f"judgemental wording: {m.group(0)}")
 
     # the verdict, in the same strength, in every sentence
-    errs += _verdict_errors(low, level)
+    readings = _readings(findings)
+    errs += _verdict_errors(low, level, readings=readings)
 
     # what each sign showed, and every share of runners
-    errs += _direction_errors(low, _sign_statuses(findings))
+    errs += _direction_errors(low, _sign_statuses(findings), readings=readings)
     errs += _share_errors(low, share_percentiles({**findings, "advice": adv}))
 
     # confidence, in the same strength
@@ -1622,7 +1653,7 @@ def _states(text: str, fid: str, fact: dict) -> bool:
 
 
 def _trace_sentence(n: int, text: str, ids: list[str], facts: dict, status: dict | None = None,
-                    level: str | None = None, pcts: dict | None = None) -> list[str]:
+                    level: str | None = None, pcts: dict | None = None, readings: dict | None = None) -> list[str]:
     text = _normalise(text)
     if not ids:
         return [f"sentence {n} cites no facts"]
@@ -1647,10 +1678,10 @@ def _trace_sentence(n: int, text: str, ids: list[str], facts: dict, status: dict
     if ids and not any(_states(text, i, facts[i]) for i in ids):
         errs.append(f"sentence {n} does not state any fact it cites ({', '.join(ids)})")
     # a direction phrase with no sign named in its clause speaks of the signs this sentence cites
-    errs += _direction_errors(text, status or {}, [SIGN_OF_FACT[i] for i in ids if i in SIGN_OF_FACT])
+    errs += _direction_errors(text, status or {}, [SIGN_OF_FACT[i] for i in ids if i in SIGN_OF_FACT], readings)
     errs += _share_errors(text, pcts or {}, ids)
     if level and "verdict" in ids:                    # whatever words it uses, a sentence citing the verdict is about it
-        errs += _verdict_errors(text.lower(), level, about=True)
+        errs += _verdict_errors(text.lower(), level, about=True, readings=readings)
     return errs
 
 
@@ -1687,7 +1718,7 @@ def trace(reply, findings: dict, rule: dict) -> list[str]:
             continue
         texts.append(s["text"].strip())
         errs += _trace_sentence(n, texts[-1], [str(i) for i in s["facts"]], facts, status, findings["verdict"]["level"],
-                                pcts)
+                                pcts, _readings(findings))
     if texts:
         errs += validate({"summary": " ".join(texts), "cue_ids": reply.get("cue_ids")}, findings, rule)
     return list(dict.fromkeys(errs))
