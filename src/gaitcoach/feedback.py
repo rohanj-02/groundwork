@@ -682,13 +682,17 @@ _PRE_UNIT = [
 ]
 _BY_RATIO = re.compile(r"\bby\s+(?:(?:about|around|roughly|some|nearly|almost|over|under)\s+)?$", re.I)
 # "0.36", "36" and ".36"; not the inner parts of "1.2.3" or a digit glued to a word ("s003")
-_NUM = re.compile(r"(?<![\w.])(\d*\.\d+|\d+(?:\.\d+)?)")
+# with a sign written right before it ("-11", "+11"), but not the second number of a range ("5-10")
+_NUM = re.compile(r"(?<![\w.])([+-]?(?:\d*\.\d+|\d+(?:\.\d+)?))")
 
 
 def _number_text(text: str) -> str:
     """Text as the number reader sees it: number words as digits, and a hyphen joining a number to its unit read as
     a space ("a 25-degree angle", "a 2.46-metre stride"). A range between two numbers ("5-10") is left alone."""
-    return re.sub(r"(?<=\d)-(?=[A-Za-z])", " ", _words_to_digits(text))
+    text = re.sub(r"(?<=\d)-(?=[A-Za-z])", " ", _words_to_digits(text))
+    text = re.sub(r"\bplus\s+or\s+minus\s+(?=\d)", "", text, flags=re.I)         # a spread, not a sign
+    text = re.sub(r"\b(?:minus|negative)\s+(?=\d)", "-", text, flags=re.I)
+    return re.sub(r"\bplus\s+(?=\d)", "+", text, flags=re.I)
 
 
 def _unread_numbers(text: str) -> list[str]:
@@ -836,10 +840,17 @@ def grounded_values(findings: dict, rule: dict | None = None) -> dict[str, list[
 
 
 def _is_grounded(num: str, values: list[float]) -> bool:
-    """num equals some value rounded to the precision it is written with (exact, no trailing-zero games)."""
-    nd = len(num.split(".")[1]) if "." in num else 0
-    x = float(num)
+    """num equals some value rounded to the precision it is written with (exact, no trailing-zero games).
+
+    A number written with a sign ("+11", "-11") must match in sign as well; a bare number is a magnitude."""
+    sign = num[:1] if num[:1] in "+-" else ""
+    body = num[1:] if sign else num
+    nd = len(body.split(".")[1]) if "." in body else 0
+    x = float(body)
     tol = 0.5 * 10 ** (-nd) + 1e-9
+    if sign:
+        target = -x if sign == "-" else x
+        return any(abs(val - target) < tol for val in values)
     return any(abs(abs(val) - x) < tol for val in values)
 
 

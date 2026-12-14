@@ -1037,3 +1037,38 @@ def test_the_step_rate_cues_own_ratio_traces(rule):
     bad = text.replace(f"{t['pct'][1]} percent above", f"{t['pct'][1] + 15} percent above")
     errs = fb.trace({"sentences": [{"text": bad, "facts": ["step_rate"]}], "cue_ids": ["cadence_up"]}, f, rule)
     assert any("(ratio)" in e for e in errs), errs
+
+
+# ---------------------------------------------------------------- a written sign counts (cycle 3, finding 8)
+
+@pytest.mark.parametrize("text, expected", [
+    ("-11 degrees", [("-11", "degrees")]),
+    ("+11 degrees", [("+11", "degrees")]),
+    ("minus 11 degrees", [("-11", "degrees")]),
+    ("plus 11 degrees", [("+11", "degrees")]),
+    ("5-10 degrees", [("5", "degrees"), ("10", "degrees")]),               # a range, not a negative ten
+    ("0.30-0.40 leg lengths", [("0.30", "ll"), ("0.40", "ll")]),
+    ("plus or minus 10%", [("10", "percent")]),                            # a spread, not a signed value
+    ("typical -3 to 7", [("-3", None), ("7", None)]),
+])
+def test_a_written_sign_is_kept_with_its_number(text, expected):
+    assert fb._numbers_with_units(text) == expected
+
+
+def test_a_signed_number_must_match_in_sign():
+    assert fb._is_grounded("-11", [-11.0]) and fb._is_grounded("11", [-11.0])     # a bare number is a magnitude
+    assert not fb._is_grounded("+11", [-11.0]) and fb._is_grounded("+7", [7.0])
+
+
+@pytest.mark.parametrize("text, ok", [
+    ("Your shin angle just after landing was +11 degrees.", False),
+    ("Your shin angle just after landing was plus 11 degrees.", False),
+    ("Your shin angle just after landing was -11 degrees.", True),
+    ("Your shin angle just after landing was minus 11 degrees.", True),
+])
+def test_a_shin_angle_keeps_its_direction(text, ok, rule):
+    f = findings_for("clean")
+    shin = next(s for s in f["verdict"]["signs"] if s["id"] == "tibia_lr")
+    assert round(shin["median"]) == -11
+    errs = fb.trace(_in_context(f, rule, text, ["shin"]), f, rule)
+    assert (errs == []) == ok, errs
