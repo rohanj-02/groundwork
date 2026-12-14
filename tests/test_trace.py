@@ -515,3 +515,42 @@ def test_the_engines_middle_half_wording_still_traces(possible, rule):
     text = {e["id"]: e for e in possible["advice"]["evidence"]}["reach_ic"]["text"]
     assert "middle half" in text
     assert fb.trace(_reply(*BASE, (text, ["reach"]), f=possible, rule=rule), possible, rule) == []
+
+
+# ---------------------------------------------------------------- sign direction is never skipped (cycle 2, finding 4)
+
+DIRECTION_REJECTS = [
+    ("clean", "Your foot landed too far ahead of your hips, which is not typical.", ["reach"]),
+    ("clean", "Your foot landed well ahead of your hips, further ahead than most runners, nothing like a usual "
+              "landing.", ["reach"]),
+    ("clean", "Your foot and shin both stood out, well above most runners.", ["reach", "shin"]),
+    # no sign word in the clause: checked against the sign the sentence cites (the shin is usual here)
+    ("overstride_estimated", "It stood out from most reference runners, so overstriding is possible.",
+     ["shin", "verdict"]),
+    ("clean", "It is not true that your foot landed within the usual range.", ["reach"]),   # unclear negation
+    ("overstride_estimated", "Your foot landed in a usual position, not far from other runners.", ["reach"]),
+    ("overstride_estimated", "Your foot landed within the typical range, no different from other runners.", ["reach"]),
+    ("overstride_estimated", "Your foot did not land further ahead than most runners.", ["reach"]),
+]
+
+
+@pytest.mark.parametrize("scenario, text, facts", DIRECTION_REJECTS)
+def test_a_sign_direction_is_checked_through_negations_and_pairs(scenario, text, facts, rule):
+    f = findings_for(scenario)
+    errs = fb.trace(_verdict_reply(f, rule, text, facts=facts), f, rule)
+    assert any("sign stands out, but" in e or "sign is usual, but" in e or "which way" in e for e in errs), errs
+
+
+@pytest.mark.parametrize("scenario, text, facts", [
+    ("clean", "Your foot did not land further ahead than most runners.", ["reach"]),
+    ("clean", "Your foot landed within the usual range, so no overstriding was detected.", ["reach", "verdict"]),
+    ("clean", "Your shin angle was not unusual.", ["shin"]),
+    ("overstride_estimated", "Your foot landed further ahead than most runners, but your shin angle did not stand "
+                             "out.", ["reach", "shin"]),
+    ("overstride_estimated", "It stood out from most reference runners, so overstriding is possible.",
+     ["reach", "verdict"]),
+])
+def test_a_correct_direction_still_passes(scenario, text, facts, rule):
+    f = findings_for(scenario)
+    assert f["verdict"]["level"] in ("not_detected", "possible")
+    assert fb.trace(_verdict_reply(f, rule, text, facts=facts), f, rule) == []

@@ -85,8 +85,16 @@ any of these fails.
    On "possible" and "likely" clips, a negation before the word still rejects the sentence unless it is a soft one
    ("not necessarily"). Even then, "possible" may not be stated as likely. "No doubt" and "beyond doubt" count as
    stating certainty.
-8. Each sign's direction matches the engine: a sign that does not stand out is not called raised, and one that does
-   is not called usual.
+8. Each sign's direction matches the engine: a sign that does not stand out is not called raised ("stands out",
+   "too far ahead", "more than most" …), and one that does is not called usual ("usual", "typical", "within" …).
+   The check is never skipped:
+   - a negation that governs a direction phrase flips it: "not typical" claims raised, "did not stand out" claims
+     usual;
+   - a clause that names both signs is checked against each of them, so "your foot and shin both stood out" is
+     rejected when only one does;
+   - a clause that names no sign is checked against the signs its sentence cites;
+   - a negation in the clause that governs neither a direction phrase nor the verdict leaves the direction unclear
+     ("It is not true that your foot landed within the usual range"), and the sentence is rejected.
 9. The confidence level is stated as computed, is not overstated, and a low confidence is acknowledged.
 10. The text is at most 700 characters.
 

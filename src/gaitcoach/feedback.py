@@ -913,9 +913,53 @@ STATED_LEVEL = re.compile(r"\b(low|moderate|medium|high) confidence\b|\bconfiden
                           r"(low|moderate|medium|high)\b", re.I)
 SIGN_WORDS = {"reach_ic": re.compile(r"\b(?:foot|feet|reach\w*|ahead|in front)\b", re.I),
               "tibia_lr": re.compile(r"\b(?:shin|tibia|lower leg)\b", re.I)}
-RAISED = re.compile(r"\b(?:unusual\w*|stands? out|higher than most|further ahead|more extended|well above|above most|"
-                    r"larger than most|more than most|too (?:far|much|long)|(?:well|far) ahead)\b", re.I)
+RAISED = re.compile(r"\b(?:unusual\w*|stands? out|stood out|higher than most|further ahead|more extended|well above|"
+                    r"above most|larger than most|more than most|too (?:far|much|long)|(?:well|far) ahead)\b", re.I)
 USUAL = re.compile(r"\b(?:usual|typical|normal|within)\b", re.I)
+# a negation that governs the direction phrase right after it: "not typical", "did not stand out", "nothing like a usual"
+_DIR_NEG = re.compile(r"(?:\b(?:not|no|nothing|never|hardly|neither|nor|without)|n't)\s+(?:[\w']+\s+){0,2}$", re.I)
+SIGN_OF_FACT = {"reach": "reach_ic", "shin": "tibia_lr"}
+
+
+def _sign_statuses(findings: dict) -> dict[str, str]:
+    v = findings["verdict"]
+    if v["level"] == "inconclusive":
+        return {}
+    return {s["id"]: sign_status(s, v["possible_percentile"], v["likely_percentile"]) for s in v["signs"]}
+
+
+def _direction_errors(text: str, status: dict[str, str], cited: list[str] = ()) -> list[str]:
+    """Does the text describe each sign the way the engine computed it?
+
+    Each direction phrase claims "raised" or "usual"; a negation that governs it ("not typical", "did not stand out")
+    flips the claim. The claims hold for every sign the clause names, or, with none named, for the signs the sentence
+    cites (`cited`). A negation in the clause that governs neither a direction phrase nor the verdict leaves the
+    direction unclear ("It is not true that your foot landed within the usual range"), and that is rejected too."""
+    errs = []
+    for sent in _sentences(text.lower()):
+        for c in _clauses(sent):
+            signs = [sid for sid, rx in SIGN_WORDS.items() if rx.search(c) and sid in status] or \
+                    [sid for sid in cited if sid in status]
+            claims, governing = set(), []
+            for rx, word in ((RAISED, "raised"), (USUAL, "usual")):
+                for m in rx.finditer(c):
+                    neg = _DIR_NEG.search(c[:m.start()])
+                    if neg:
+                        governing.append((neg.start(), m.start()))
+                    claims.add(word if not neg else {"raised": "usual", "usual": "raised"}[word])
+            if not claims or not signs:
+                continue
+            verdict_neg = [m.span() for m in NEG_GOVERNS.finditer(c)]
+            for m in NEGATION.finditer(c):
+                if not any(m.start() < b and m.end() > a for a, b in governing + verdict_neg):
+                    errs += [f"summary does not say clearly which way the {sid} sign goes" for sid in signs]
+                    break
+            for sid in signs:
+                if "raised" in claims and status[sid] in ("usual", "low"):
+                    errs.append(f"summary says the {sid} sign stands out, but it does not")
+                if "usual" in claims and status[sid] == "unusual":
+                    errs.append(f"summary says the {sid} sign is usual, but it stands out")
+    return errs
 
 
 def _sentences(text: str) -> list[str]:
@@ -923,7 +967,8 @@ def _sentences(text: str) -> list[str]:
 
 
 def _clauses(sentence: str) -> list[str]:
-    return [c for c in re.split(r",?\s+(?:but|while|whereas|although|though)\s+|;|,\s+and\s+", sentence) if c.strip()]
+    return [c for c in re.split(r",?\s+(?:but|while|whereas|although|though|yet)\s+|;|,\s+(?:and|so)\s+", sentence)
+            if c.strip()]
 
 
 def validate(reply: dict, findings: dict, rule: dict) -> list[str]:
@@ -1011,19 +1056,7 @@ def validate(reply: dict, findings: dict, rule: dict) -> list[str]:
                     errs.append("summary drops the hedge; the verdict is only possible")
 
     # what each sign showed
-    if level != "inconclusive":
-        possible, likely = findings["verdict"]["possible_percentile"], findings["verdict"]["likely_percentile"]
-        status = {s["id"]: sign_status(s, possible, likely) for s in findings["verdict"]["signs"]}
-        for s in _sentences(low):
-            for c in _clauses(s):
-                hits = [sid for sid, rx in SIGN_WORDS.items() if rx.search(c) and sid in status]
-                if len(hits) != 1 or NEGATION.search(c):
-                    continue
-                stt = status[hits[0]]
-                if stt in ("usual", "low") and RAISED.search(c):
-                    errs.append(f"summary says the {hits[0]} sign stands out, but it does not")
-                if stt == "unusual" and USUAL.search(c):
-                    errs.append(f"summary says the {hits[0]} sign is usual, but it stands out")
+    errs += _direction_errors(low, _sign_statuses(findings))
 
     # confidence, in the same strength
     conf = (adv.get("confidence") or {}).get("level")
@@ -1158,7 +1191,7 @@ def _states(text: str, fid: str, fact: dict) -> bool:
     return bool(_content(text) & _content(fact["about"]))
 
 
-def _trace_sentence(n: int, text: str, ids: list[str], facts: dict) -> list[str]:
+def _trace_sentence(n: int, text: str, ids: list[str], facts: dict, status: dict | None = None) -> list[str]:
     text = _normalise(text)
     if not ids:
         return [f"sentence {n} cites no facts"]
@@ -1182,6 +1215,8 @@ def _trace_sentence(n: int, text: str, ids: list[str], facts: dict) -> list[str]
             errs.append(f"sentence {n} mentions {TOPIC_NAME[fid]}, which this clip has no fact for")
     if ids and not any(_states(text, i, facts[i]) for i in ids):
         errs.append(f"sentence {n} does not state any fact it cites ({', '.join(ids)})")
+    # a direction phrase with no sign named in its clause speaks of the signs this sentence cites
+    errs += _direction_errors(text, status or {}, [SIGN_OF_FACT[i] for i in ids if i in SIGN_OF_FACT])
     return errs
 
 
@@ -1195,6 +1230,7 @@ def trace(reply, findings: dict, rule: dict) -> list[str]:
     if not isinstance(sents, list) or not sents:
         return ["reply has no sentences list"]
     facts = fact_table({**findings, "advice": findings.get("advice") or advice(findings, rule)}, rule)
+    status = _sign_statuses(findings)
     errs, texts = [], []
     for n, s in enumerate(sents, 1):
         if not isinstance(s, dict) or not isinstance(s.get("text"), str) or not s["text"].strip():
@@ -1204,7 +1240,7 @@ def trace(reply, findings: dict, rule: dict) -> list[str]:
             errs.append(f"sentence {n}: facts is not a list")
             continue
         texts.append(s["text"].strip())
-        errs += _trace_sentence(n, texts[-1], [str(i) for i in s["facts"]], facts)
+        errs += _trace_sentence(n, texts[-1], [str(i) for i in s["facts"]], facts, status)
     if texts:
         errs += validate({"summary": " ".join(texts), "cue_ids": reply.get("cue_ids")}, findings, rule)
     return list(dict.fromkeys(errs))
