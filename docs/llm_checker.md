@@ -32,7 +32,8 @@ any of these fails.
   every dash and minus sign becomes "-", the ellipsis becomes "...", a no-break or other fixed-width space becomes
   a space, and the degree, foot and inch look-alikes "º", "ᵒ", "˚", "′" and "″" become "°", "'" and '"';
 - a hyphen between letters reads as a space ("step-rate" is "step rate", "high-confidence" is "high confidence");
-- "over-striding", "over striding", "over_striding" and "over/striding" read as "overstriding".
+- every form of the verb, however spelt, reads with its stem: "over-striding", "over striding", "over_striding",
+  "over/striding", "overstrides", "overstridden", and the past tense "overstrode" / "over-strode".
 
 The text, as written apart from that list, must be **printable ASCII plus the degree sign**. Any other character
 rejects the reply: format and bidi controls, zero-width characters, a lone surrogate, a look-alike or fullwidth
@@ -63,6 +64,12 @@ not "25o"). The engine's own text is ASCII.
    as one glued to a word or a full stop ("hips.62"), rejects the reply. A percentile must be a computed
    percentile (or one of the reference labels: 10th, 25th, 50th, 75th, 90th). Its mirror, 100 minus it, is accepted
    only as a share of runners ("lower than 77% of runners" for the 23rd percentile), never as "the 77th percentile".
+   A share of runners is itself checked, as a percentile said the other way: "higher (further, more …) than (at
+   least) N% of reference runners" puts the value at or above the Nth percentile, "lower (closer, less …) than N%"
+   at or below the (100 - N)th, "in the top N%" at or above the (100 - N)th, "in the bottom N%" at or below the
+   Nth. It is compared with the interval the computed percentile lies in (best estimate and the ends of the speed
+   range; "above the 95th" reaches 100, "below the 5th" reaches 0), for the foot, the shin, the knee and the step
+   rate. So "lower than 95% of runners" is rejected for a shin above the 95th percentile.
 3. **Topics:**
    - A sentence that names a measured topic must cite that topic's fact. The topics are the verdict or overstriding,
      foot ahead of hip, shin angle, knee bend, step rate, stride length and confidence.
@@ -83,32 +90,52 @@ not "25o"). The engine's own text is ASCII.
 7. The verdict keeps its strength, **in every sentence**, whatever words it uses, not only where it says
    "overstriding":
    - a stated verdict ("Verdict: likely.", "the verdict for this clip is possible", "the verdict is: possible", "the
-     verdict here: possible", "Result: possible") must be the computed one. "Verdict: overstriding is likely" is not
+     verdict here: possible", "the verdict, in short: possible", "Verdict (for this clip): possible", "Result:
+     possible") must be the computed one. "Verdict: overstriding is likely" is not
      a stated level: it is judged by its level words like any other sentence;
    - the level words "likely", "unlikely", "probably" and "possible" are read in every sentence. On a "possible" clip,
-     "likely" is allowed only where it is set aside ("possible rather than likely", "possible, not likely"). On a
-     "likely" clip, "unlikely" and "not likely" contradict it;
+     "likely" is allowed only where it is set aside ("possible rather than likely", "possible, not likely"); "X, if
+     not likely" states likely. On a "likely" clip, "unlikely" and "not likely" contradict it, and it is not stated
+     one level down: "likely" set aside ("possible rather than likely", "less than likely") and "possible" or
+     "possibly" not set aside ("likely, not just possible" passes) are rejected;
    - a "likely" or "possible" clip is not stated, in any sentence, as not detected or as not judged: no governing
      negation (below: "it was not detected", "neither sign was detected", "no clear signs were detected", "your foot
      and shin showed no signs of it", "not detected") and no could-not-be-judged statement ("this clip could not be
-     judged", "the result is inconclusive", "no verdict could be reached");
+     judged", "the result is inconclusive", "no verdict could be reached"). A could-not-be-judged statement is one
+     whose subject is the clip, the result, the verdict or overstriding ("it" or "this" only in a sentence that cites
+     the verdict): "your exact speed could not be determined" is about the speed and passes;
    - on a "not detected" or refused clip, no level word, and no hedge whose subject could be the verdict ("it may",
      "there might", "perhaps"), may stand outside a governing statement. A sentence that cites the verdict, names it,
      or refers back to it with a claim ("your foot landing suggests it", "signs of it", "it is there", "consistent
      with it") may claim nothing outside a governing statement: not "found", "detected", "present", "shows",
      "suggests", "indicates", "points to", "signs of", "may", "could" and the like. It may not go on to qualify it
      ("…, though there is some", "…, which your running shows"). A contrast word right before a governing statement
-     only introduces it ("…, but not enough on its own to point to overstriding"). The engine's own hypotheticals
-     keep their quoted level words when restated as written ('the signs would read "possible" at the slow end',
-     'before the result can be stated as "likely"', 'the reading could be "possible" or "not detected"');
+     only introduces it ("…, but not enough on its own to point to overstriding"). A verb of finding whose
+     complement is a direction phrase reports that phrase, which check 8 compares with the clip ("both signs were
+     found to be within the usual range");
+   - the engine's own hypotheticals ('the signs would read "possible" at the slow end and "not detected" at the fast
+     end', 'would read from "possible" to "likely"', 'before the result can be stated as "likely"', 'the reading could
+     be "possible" or "not detected"') are set aside from these rules only when their quoted levels are the ones the
+     engine computed for this clip: the level at each end of the speed range, across the middle half of the
+     landings, and whether "likely" is reachable. An invented one ('the signs would read "likely" at the fast end' on
+     a clip where both ends read "not detected") is read like any other words;
    - "likely" stays hedged, and "possible" is not stated as likely or certain, also where the sentence refers back to
-     the verdict instead of naming it ("your foot landing clearly shows it" is rejected on a "possible" clip);
+     the verdict instead of naming it ("your foot landing clearly shows it" is rejected on a "possible" clip). The
+     hedge must be in the claim's own segment of the sentence (its clause, between commas and brackets) and not
+     negated: in "You are overstriding: both signs stand out" and "You are overstriding, as anyone could see" nothing
+     hedges the claim, and "not uncertain" or "could hardly" is no hedge. A short aside that is only a hedge (",
+     perhaps,") hedges the sentence. The hedges are read in every inflection ("seemed", "appeared", "pointed to");
+     "signs", "point" and "one of the" alone are not hedges, "signs of" and "points to" are. A "possible" clip's
+     hedge is one of possible, may, might, could, perhaps, uncertain, unclear, mixed, "some signs of", "not certain";
    - "not detected" is not turned into overstriding. The governing statements are an allowlist. Every mention of
      overstriding must sit inside a negation that governs it: directly before the word ("no overstriding", "no clear
      sign of overstriding", "did not detect overstriding", "not a sign of overstriding") or as the predicate right
      after it ("overstriding was not detected/found/seen/present"). The same forms may refer back to the verdict or
      count the signs: "it was not detected", "no signs of it were found", "signs of it were not found", "neither sign
-     was detected", "neither sign suggests overstriding", "it did not show up", "signs of it were absent". The only
+     was detected", "neither sign suggests overstriding", "it did not show up", "signs of it were absent". A negation
+     quantifier (none, no, neither, not one, not any) governs its subject whatever it is called: "none of your
+     landings showed signs of overstriding", "none of the signs of overstriding", "no sign showed that you
+     overstrode". The only
      other allowed mention says what the check covers ("this check covers overstriding only"). A negation elsewhere
      in the sentence does not count: "No doubt, this clip shows overstriding", "While no single sign stood out, the
      pattern suggests overstriding" and "Overstriding is not hard to see" are rejected. So is a sentence that, beside
@@ -131,8 +158,11 @@ not "25o"). The engine's own text is ASCII.
    for one status cannot be read as another. A sign that does not stand out is not called raised; one that does is
    not called usual; one that stands out or is borderline is not called low; a low one is not called "not lower
    than most". A usual sign called low, or a low one called usual, is accepted. The check is never skipped:
-   - a negation that governs a direction phrase flips it: "not typical" claims raised, "did not stand out" claims
-     usual, and "neither your foot nor your shin stood out" says so of both. Emphatic forms affirm the phrase
+   - a negation that governs a direction phrase flips it: "not typical" claims raised, "did not stand out" and "failed
+     to stand out" claim usual, and "neither your foot nor your shin stood out" says so of both. A negation quantifier
+     governing the subject right before the phrase flips it too: "none of your foot and shin measurements stand out",
+     "not one of your landings was within the usual range", "none of it stands out"; with no sign named, it speaks of
+     both. Emphatic forms affirm the phrase
      instead: "not only higher than most", "nothing short of unusual", "no less unusual" and "couldn't be more
      unusual" all claim raised;
    - a clause that names both signs is checked against each of them, so "your foot and shin both stood out" is
@@ -142,18 +172,26 @@ not "25o"). The engine's own text is ASCII.
      "signs", with an article, a possessive, "two" and one other word between: "both of your signs", "the two
      signs", "each sign", "2 signs", "all of the signs", "neither of your signs", "no clear signs", "not one sign",
      "only one of the two signs". A verb of finding attached to the count says how many stand out: "both signs were
-     found", "neither sign was detected", "your running shows both signs". A count with its own negation ("both
-     signs did not stand out") is unclear and rejected;
+     found", "neither sign was detected", "your running shows both signs", unless a direction phrase follows it
+     ("both signs were found to be within the usual range" claims usual). A count of one, citing one sign, checks
+     that sign: "only one of the two signs stands out" citing the shin is rejected where the foot is the one. A count
+     with its own negation ("both signs did not stand out") is unclear and rejected;
+   - a short apposition takes the previous clause's claim: in "only one of the two signs stands out: your shin" and
+     "only one sign stands out, and it is your shin", the shin is said to stand out;
    - "the signs", with no quantifier, are both signs;
-   - a clause that names no sign, and no count of signs, is checked against the signs its sentence cites, unless it
-     is about another measurement ("your step rate was lower than most");
+   - a clause that names no sign, and no count of signs, is checked against the signs its sentence cites. A phrase
+     whose own subject, right before it, is another measurement ("your step rate was lower than most", "your knee
+     bend at landing was within the usual range") is not about a sign; "your landing distance, like your step rate,
+     was within the usual range" still is;
    - a negation in the clause that governs neither a direction phrase nor the verdict leaves the direction unclear
      ("It is not true that your foot landed within the usual range"), and the sentence is rejected.
 9. The confidence level is stated as computed, is not overstated, and a low confidence is acknowledged. In a sentence
    that names confidence, every level word counts, wherever it stands: "high confidence", "Confidence: high",
    'Confidence: "high"', "confidence in this result, for a single clip, is high", "in terms of confidence, this
-   result rates high". A level word set aside by a negation ("moderate, not high", "rather than high") is not
-   stated; set aside, the computed level is denied, and that is rejected too. On a refused clip, which has no
+   result rates high". Every form counts: "highest", "lowest", "on the higher side", "strong" (high), "weak" (low),
+   "medium" (moderate). A level word set aside by a negation ("moderate, not high", "rather than high") is not
+   stated; set aside, the computed level is denied, and that is rejected too. "Moderate, if not high" states
+   high. On a refused clip, which has no
    confidence level, stating one is rejected.
 10. The text is at most 700 characters, in at most 12 sentences, each citing at most 12 facts, with at most 8 cue
     ids. These limits are checked first, before any other rule, so checking time stays small whatever a model sends;
@@ -178,7 +216,12 @@ Each sentence's cited facts are kept in `findings.json` (`feedback.trace`), and 
 
 The checker is a set of rules on numbers, fact ids and recognised words. It does not understand language, so:
 - **Unrecognised paraphrase.** A sentence can cite the right fact and still misdescribe it in words the patterns do
-  not recognise. For example, a direction or comparison phrased in an unusual way may pass.
+  not recognise. For example, a direction or comparison phrased in an unusual way may pass ("greater than most",
+  "nearer your hips", "among the highest"), and so may a claim of overstriding that uses none of the verdict's words
+  ("Your landings had that pattern, and both signs agree"). The wording rules are lists of recognised phrases, so
+  each review has found neighbours of the phrasings fixed before it. Closing this for good needs the free-text check
+  inverted, as the character check was: the model choosing and ordering the engine's own sentences by id, or a
+  word allowlist built from the fact table. That is a design change, not yet made.
 - **Engine sentences.** A sentence that restates an engine sentence (`observation`, a refusal reason, a note) is
   checked for shared content words and numbers, not for meaning. The engine's own sentences are themselves checked:
   `tests/test_engine_sentences.py` restates all of them (see Tests), and the ones rejected on purpose are listed.
@@ -194,7 +237,7 @@ metrics; unverifiable wording is rejected and replaced by a template".
 
 ## Tests
 
-- `tests/test_trace.py` has 558 tests:
+- `tests/test_trace.py` has 687 tests:
   - the engine's own template sentences trace in every scenario, and in 600 combinations: the four sample clips at
     13 speeds and 6 heights, and 288 synthetic runners across reach, frame rate, speed, height and facing (so the
     checker does not reject the truth);
@@ -238,16 +281,29 @@ metrics; unverifiable wording is rejected and replaced by a template".
     - "25º", "30″", "1′", superscript and fullwidth digits; "Verdict: overstriding is likely" passing;
     - the engine's 'the reading could be "X" or "Y"' and shin sentences that share reference labels with the foot,
       restated as written;
+  - added after the fifth review:
+    - "overstrode" and other inflections on every level;
+    - negation quantifiers governing any subject ("None of your foot and shin measurements stand out", "None of your
+      landings showed signs of overstriding", "failed to stand out"), with the faithful forms passing;
+    - shares of runners checked against the percentile in both directions, for the foot, shin, knee and step rate;
+    - invented quoted hypotheticals, and the engine's true ones passing;
+    - a "likely" clip stated one level down; a stated verdict past a comma or bracket; "if not likely";
+    - hedges tied to the claim's segment (and the inflected hedges passing);
+    - the cited sign beside a count, an apposition or another measurement;
+    - confidence levels in any form ("highest", "strong", "on the higher side");
+    - "could not be determined" about the speed or knee passing; "found to be within the usual range" passing;
   - malformed replies are rejected;
   - a refused clip cannot gain a measurement.
-- `tests/test_engine_sentences.py` (slow, about 40 s) restates every sentence of every fact's text, 8,200 of them:
+- `tests/test_engine_sentences.py` (slow, 25-40 s) restates every sentence of every fact's text, 8,200 of them:
   160 synthetic runners (reach, frame rate, speed, height), the four sample clips at 18 speed and height settings,
   and every test scenario. Each cites the facts `auto_trace` finds plus its own fact, with the clip's confidence
   sentence. The 1,823 rejected on purpose (43 sentence shapes: fragments that name no topic, unhedged knee sentences
   on a "possible" clip, "(not a sign of overstriding)" on a "possible" clip, a refusal reason that names
   overstriding, and a few more) are listed in `tests/golden/engine_sentences_rejected.tsv` with their reasons. Any
   other rejection, or any change to the list, fails the test, so "no engine sentence is newly rejected" is checked
-  on every run.
+  on every run. The list is rewritten only by a separate command, `uv run python tests/test_engine_sentences.py
+  --update`, which prints the diff and exits with status 1 when it changed; a test run never rewrites it, and fails
+  if `GAITCOACH_UPDATE_ENGINE_SWEEP` is set.
 - `tests/test_feedback_llm.py` and `tests/test_llm.py` (mocked) check that the model's reply goes through `trace`
   for every backend, with a retry and then the template.
 
@@ -257,7 +313,7 @@ Command: `uv run python scripts/eval_llm_trace.py --models llama3.1:8b qwen3:8b 
 with Ollama on this Mac. It runs five clips covering every verdict level, four runs each, and up to two replies per
 run before the template is used.
 
-This run predates the fixes from four rounds of review:
+This run predates the fixes from five rounds of review:
 - first round: leading-dot decimals, plain assertions on not-detected and refused clips, percentile mirrors, strict
   units, non-string cue ids;
 - second round: spelling normalisation, governed negation, "half", the sign-direction check, units before numbers.
@@ -266,6 +322,9 @@ This run predates the fixes from four rounds of review:
 - fourth round: not-detected and not-judged wording on judged clips, claims that refer back to the verdict, the
   shared direction table with a "low" claim, counts in any form, confidence levels anywhere in the sentence, the
   allowlist before compatibility folding.
+- fifth round: inflections of the verb, negation quantifiers on any subject, shares of runners, verified
+  hypotheticals, hedges tied to the claim, the cited sign beside counts and other measurements, level words in any
+  form.
 
 Those make the checker stricter, so the share of replies shown may now be lower. It has not been re-run.
 
