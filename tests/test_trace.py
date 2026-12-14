@@ -1066,7 +1066,19 @@ VERDICT_EVERYWHERE = [
     ("overstride_entered", 'The signs would read "not detected" at the slow end.', ["verdict"]),
     ("overstride_entered", 'Within the current range the reading could be "not detected" or "likely".', ["verdict"]),
     ("overstride_estimated", 'Entering the treadmill speed is needed before the result can be stated as "likely".',
+     ["verdict"]),    # a "likely" clip stated one level down, or a stated verdict past a comma or a bracket (cycle 5, finding 5)
+    ("overstride_entered", "Overstriding is possible rather than likely in this clip.", ["verdict"]),
+    ("overstride_entered", "This is possible rather than likely.", ["verdict"]),
+    ("overstride_entered", "The speed is uncertain, so this is stated as possible rather than likely.",
+     ["verdict", "speed"]),
+    ("overstride_entered", "Overstriding is less than likely in this clip.", ["verdict"]),
+    ("overstride_entered", "Overstriding is possible in this clip.", ["verdict"]),
+    ("overstride_entered", "You are possibly overstriding.", ["verdict"]),
+    ("overstride_entered", "The verdict, in short: possible.", ["verdict"]),
+    ("overstride_entered", "Verdict (for this clip): possible.", ["verdict"]),
+    ("overstride_entered", 'Across the middle half of your landings the signs would read from "possible" to "likely".',
      ["verdict"]),
+    ("clean", "The verdict, in short: likely.", ["verdict"]),
 ]
 
 
@@ -1074,8 +1086,8 @@ VERDICT_EVERYWHERE = [
 def test_verdict_wording_is_checked_in_every_sentence(scenario, text, facts, rule):
     f = findings_for(scenario)
     errs = fb.trace(_in_context(f, rule, text, facts), f, rule)
-    why = ("contradicts the verdict", "could not be judged", "overstates", "states the verdict as", "drops the hedge",
-           "as certain")
+    why = ("contradicts the verdict", "could not be judged", "overstates", "understates", "states the verdict as",
+           "drops the hedge", "as certain")
     assert any(w in e for e in errs for w in why), errs
 
 
@@ -1117,6 +1129,12 @@ def test_verdict_wording_is_checked_in_every_sentence(scenario, text, facts, rul
     ("overstride_entered", "Your foot landing is consistent with it.", ["verdict", "reach"]),
     ("overstride_entered", "Beyond the two signs, this check makes no assessment of the rest of your running form.", ["verdict"]),
     ("overstride_entered", "There are signs of it in this clip.", ["verdict"]),
+    ("overstride_entered", "Overstriding is likely, not just possible.", ["verdict"]),
+    ("overstride_entered", "Overstriding is likely rather than possible in this clip.", ["verdict"]),
+    ("overstride_entered", "Overstriding is more likely than not in this clip.", ["verdict"]),
+    ("overstride_entered", "The verdict, in short: likely.", ["verdict"]),
+    ("overstride_entered", "Verdict (for this clip): likely.", ["verdict"]),
+    ("overstride_estimated", "The verdict, in short: possible.", ["verdict"]),
     # the engine's own hypotheticals, as computed for the clip
     ("clean", 'The signs would read "not detected" at the slow end and "not detected" at the fast end.', ["verdict"]),
     ("overstride_entered", 'Across the middle half of your landings the signs would read from "likely" to "likely".',

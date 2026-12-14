@@ -1062,6 +1062,7 @@ CONTRAST = re.compile(r"\b(?:but|though|although|yet|however|still|nevertheless|
 # level words and mentions, like any other sentence.
 # "Verdict: X", "the verdict for this clip is X", "the verdict is: X", "the verdict here: X", "Result: X"
 STATED_VERDICT = re.compile(r"(?:\bverdict\b(?:\s+(?:for|of|on|in)\s+(?:this|the|your)\s+\w+)?"
+                            r"(?:\s*\([^()]{0,40}\)|\s*,[^,:;.!?()]{1,40},?)?"     # "verdict (for this clip):", "verdict, in short:"
                             r"(?:\s+(?!(?:is|was|remains|reads|of)\b)[\w']+){0,2}?\s*(?::|=|\b(?:is|was)\b\s*:?|"
                             r"\bremains\b|\breads\b|\bof\b)|\b(?:result|outcome)\s*[:=])"
                             r"\s*[\"']?\s*(?:an?\s+)?(not\s+detected|not_detected|"
@@ -1073,6 +1074,9 @@ VERDICT_WORD = {"likely": "likely", "probable": "likely", "possible": "possible"
 # on a "possible" clip, "likely" only where it is set aside: "possible rather than likely", "possible, not likely"
 _LIKELY_SET_ASIDE = re.compile(r"(?:rather\s+than|instead\s+of|short\s+of|less\s+than|but\s+not|than|not|nor)\s+"
                                r"(?:(?:yet|quite|as|very|so|necessarily)\s+)?$")
+# on a "likely" clip, "possible" only where it is set aside: "likely, not just possible", "likely rather than possible"
+_POSSIBLE_SET_ASIDE = re.compile(r"(?:\bnot|n't|\brather\s+than|\binstead\s+of|\bmore\s+than|\bbeyond|\bthan|\bnor)\s+"
+                                 r"(?:(?:just|merely|only|simply|even|quite)\s+)?$")
 _NOT_LIKELY = re.compile(r"\b(?:unlikely|improbabl\w*)\b|\bnot\s+(?:(?:very|so|that|as|particularly|necessarily)\s+)?"
                          r"(?:likely|probabl\w*)\b")
 
@@ -1125,6 +1129,14 @@ def _verdict_errors(text: str, level: str, about: bool = False, readings: dict |
                 errs.append("summary contradicts the verdict (possible, not unlikely)")
         if level == "likely" and _NOT_LIKELY.search(s):
             errs.append("summary contradicts the verdict (likely, not unlikely)")
+        if level == "likely":
+            # one level down: "possible rather than likely", "less than likely", "possibly overstriding"
+            if any(not hypothetical[m.start()] and _LIKELY_SET_ASIDE.search(s[max(0, m.start() - 40):m.start()])
+                   and not _NOT_LIKELY.search(s[max(0, m.start() - 40):m.end()])
+                   for m in re.finditer(r"\b(?:likely|probabl\w*)\b", s)) \
+                    or any(not hypothetical[m.start()] and not _POSSIBLE_SET_ASIDE.search(s[max(0, m.start() - 40):m.start()])
+                           for m in re.finditer(r"\bpossibl[ey]\b(?!\s+to\b)", s)):
+                errs.append("summary understates the verdict (likely, not possible)")
         # A judged clip is not stated as not detected or as not judged, in any words the checker reads as such
         # ("it was not detected", "neither sign was found", "no clear signs were detected", "this clip could not be
         # judged"), outside the engine's quoted hypotheticals.
