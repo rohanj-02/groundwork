@@ -1054,21 +1054,26 @@ OVERCONFIDENT = re.compile(r"\b(?:high|strong|good|great|full|complete) (?:confi
                            r"accurate|precise|robust) (?:result|measurement|reading|finding)s?\b|\bconfident\b", re.I)
 LOW_ACK = re.compile(r"\b(?:low confidence|uncertain\w*|tentative|rough|approximate\w*|estimated|caution\w*|not (?:very )?"
                      r"sure|less sure|limited)\b", re.I)
-# A confidence level is read wherever it is put: "high confidence", "Confidence: high", "confidence in this result
-# is rated (as) high", "the confidence level for this clip is high". The first level word within eight words after
-# "confidence", up to the end of the clause, is the one stated.
-_CONF_BEFORE = re.compile(r"\b(low|moderate|medium|high)\s+confiden", re.I)
-_CONF_AFTER = re.compile(r"\bconfiden\w*((?:[\s:=\-]+[\w']+){1,8})", re.I)
+# A confidence level is read wherever it is put. In a sentence that names confidence (TOPIC["confidence"]), every
+# level word counts, wherever it stands: "high confidence", "Confidence: high", 'Confidence: "high"', "confidence in
+# this result, for a single clip, is high", "in terms of confidence, this result rates high". A level word set aside
+# by a negation ("not high", "moderate rather than high", "higher than moderate") is not stated; set aside, the
+# computed level is denied.
 _LEVEL_WORD = re.compile(r"\b(low|moderate|medium|high)\b", re.I)
+_LEVEL_SET_ASIDE = re.compile(r"(?:\bnot|n't|\bnever|\bnor|\bneither|\brather\s+than|\binstead\s+of|\bthan)\s+"
+                              r"(?:(?:very|so|that|as|particularly|quite|too|especially|exactly)\s+)?$", re.I)
 
 
-def _stated_confidence(text: str) -> list[str]:
-    said = [m.group(1) for m in _CONF_BEFORE.finditer(text)]
-    for m in _CONF_AFTER.finditer(text):
-        w = _LEVEL_WORD.search(m.group(1))
-        if w:
-            said.append(w.group(1))
-    return [w.lower().replace("medium", "moderate") for w in said]
+def _stated_confidence(text: str) -> tuple[list[str], list[str]]:
+    """(levels stated, levels set aside), from every sentence of `text` that names confidence."""
+    said, denied = [], []
+    for s in _sentences(text):
+        if not TOPIC["confidence"].search(s):
+            continue
+        for m in _LEVEL_WORD.finditer(s):
+            w = m.group(1).lower().replace("medium", "moderate")
+            (denied if _LEVEL_SET_ASIDE.search(s[max(0, m.start() - 30):m.start()]) else said).append(w)
+    return said, denied
 SIGN_WORDS = {"reach_ic": re.compile(r"\b(?:foot|feet|reach\w*|ahead|in front)\b", re.I),
               "tibia_lr": re.compile(r"\b(?:shin|tibia|lower leg)\b", re.I)}
 RAISED = re.compile(r"\b(?:unusual\w*|stands? out|stood out|higher than most|further ahead|more extended|well above|"
@@ -1240,16 +1245,18 @@ def validate(reply: dict, findings: dict, rule: dict) -> list[str]:
 
     # confidence, in the same strength
     conf = (adv.get("confidence") or {}).get("level")
-    stated = _stated_confidence(low)
+    stated, denied = _stated_confidence(low)
     if conf:
         if conf != "high" and OVERCONFIDENT.search(low):
             errs.append(f"summary overstates confidence (confidence is {conf})")
         for said in stated:
             if said != conf:
                 errs.append(f"summary misstates confidence as {said} (it is {conf})")
+        if conf in denied:
+            errs.append(f"summary denies the confidence level (it is {conf})")
         if conf == "low" and not LOW_ACK.search(low) and "low" not in stated:
             errs.append("summary drops the low-confidence caveat")
-    elif stated or OVERCONFIDENT.search(low):
+    elif stated or denied or OVERCONFIDENT.search(low):
         errs.append("summary states a confidence level, but this clip was not judged")
     return list(dict.fromkeys(errs))
 

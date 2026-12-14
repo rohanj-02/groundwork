@@ -923,17 +923,33 @@ def test_a_verdict_stated_as_computed_passes(scenario, text, facts, rule):
     ("clean", "Confidence - low."),
     ("clean", "This is a high-confidence result."),
     ("front_view", "Confidence: high."),                       # a refused clip has no confidence level
+    # past a comma, a bracket or a quote, or anywhere else in the sentence (cycle 4, finding 5)
+    ("clean", "Confidence in this result, as computed, is high."),
+    ("clean", "Confidence in this result (for a single clip) is high."),
+    ("clean", 'Confidence: "high".'),
+    ("clean", "Confidence: (high)."),
+    ("clean", "Confidence in this result is, overall, high."),
+    ("clean", "In terms of confidence, this result rates high."),
+    ("clean", "Confidence in this result, given everything measured here, is high."),
+    ("clean", "Confidence in this result, for a single clip, is high."),
+    ("clean", "My confidence in this measurement would be described as quite a bit higher than moderate: high."),
+    ("overstride_entered", "Confidence in this result, for a single clip, is low."),
+    ("overstride_entered", "Confidence in this result is not high."),            # the computed level, denied
 ])
 def test_a_misstated_confidence_level_is_rejected(scenario, text, rule):
     f = findings_for(scenario)
     errs = fb.trace(_reply((HEADLINE[f["verdict"]["level"]], ["verdict"]), (text, ["confidence"]), f=f, rule=rule),
                     f, rule)
-    assert any("confidence" in e and ("misstates" in e or "not judged" in e or "overstates" in e) for e in errs), errs
+    assert any("confidence" in e and ("misstates" in e or "not judged" in e or "overstates" in e or "denies" in e)
+               for e in errs), errs
 
 
 @pytest.mark.parametrize("text", ["Confidence: moderate.", "Confidence in this result is rated moderate.",
                                   "The confidence level for this clip is moderate.",
-                                  "Confidence is moderate because the speed was estimated from the video."])
+                                  "Confidence is moderate because the speed was estimated from the video.",
+                                  "Confidence in this result, for a single clip, is moderate.",
+                                  'Confidence: "moderate".', "Confidence in this result is moderate, not high.",
+                                  "Confidence in this result is not high; it is moderate."])
 def test_a_confidence_level_stated_as_computed_passes(text, rule):
     f = findings_for("clean")
     assert f["advice"]["confidence"]["level"] == "moderate"
