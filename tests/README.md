@@ -32,6 +32,11 @@ and the test starts passing. Remove the marker then. `-rfEsxX` prints skip and x
 - `test_regression_data.py` and `golden/arellano2015.json`: the four real cached clips checked
   against golden numbers with tolerances.
 - `test_core.py`: the original ten tests.
+- `test_trace.py`: the feedback checker (`feedback.trace` and `validate`); see `docs/llm_checker.md`.
+- `test_engine_sentences.py` (slow, about 40 s) and `golden/engine_sentences_rejected.tsv`: every
+  sentence of every fact's text, about 8,200 of them, restated as written and checked. The engine
+  sentences the checker rejects on purpose are listed by shape, count and reason; any other
+  rejection, or a change to the list, fails the test.
 - `test_advice.py`, if present, belongs to the feedback and report work and is not maintained here.
 
 ## Updating the golden numbers
@@ -46,3 +51,13 @@ After a deliberate engine change moves the real-clip numbers:
 `--update` rewrites the measured `value` fields and landing counts. It keeps the tolerances and the
 expected verdict sets, because those are judgement calls. If a verdict is meant to change, edit
 `levels` by hand and record the reason in PROGRESS.md.
+
+## Updating the list of rejected engine sentences
+
+After a reviewed change to the checker's strictness:
+
+```
+GAITCOACH_UPDATE_ENGINE_SWEEP=1 uv run pytest tests/test_engine_sentences.py   # rewrite golden/engine_sentences_rejected.tsv
+```
+
+Check the diff of the list before committing it: a new line is an engine sentence the checker now rejects.
