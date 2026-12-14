@@ -946,6 +946,13 @@ HEDGE_SUBJECT = re.compile(r"\b(?:it|this|that|there|which|they|you|verdict|resu
 INABILITY = re.compile(r"\b(?:could\s+not|couldn't|cannot|can't|was\s+not|wasn't|is\s+not|isn't|(?:was\s+|is\s+)?not\s+"
                        r"possible\s+to|not\s+able\s+to|unable\s+to)\s+(?:be\s+)?(?:judged?|assess(?:ed)?|checked?|told|tell|"
                        r"determined?|measured?|tracked|used)\b")
+# The engine's own hypotheticals name a level in quotes: 'the signs would read "possible" at the slow end and "not
+# detected" at the fast end', 'needed before the result can be stated as "likely"'. Restated as written, they are
+# not a claim about this clip, so their quoted level words are not checked as one. Only these forms, with the quotes.
+_QUOTED_LEVEL = r'"(?:likely|possible|not detected)"'
+HYPOTHETICAL = re.compile(r"\bwould\s+read\s+(?:from\s+)?" + _QUOTED_LEVEL + r"(?:\s+at\s+the\s+\w+\s+end)?"
+                          r"(?:\s+(?:and|to)\s+" + _QUOTED_LEVEL + r"(?:\s+at\s+the\s+\w+\s+end)?)?"
+                          r"|\bbefore\s+the\s+result\s+can\s+be\s+stated\s+as\s+" + _QUOTED_LEVEL)
 CONTRAST = re.compile(r"\b(?:but|though|although|yet|however|still|nevertheless|nonetheless|except|which)\b")
 STATED_VERDICT = re.compile(r"\bverdict\b(?:\s+(?:for|of|on|in)\s+(?:this|the|your)\s+\w+)?\s*(?::|=|\bis\b|\bwas\b|"
                             r"\bremains\b|\breads\b|\bof\b)\s*[\"']?\s*(?:an?\s+)?(not\s+detected|not_detected|"
@@ -974,25 +981,32 @@ def _verdict_errors(text: str, level: str, about: bool = False) -> list[str]:
             if said != level:
                 errs.append(f"summary states the verdict as {m.group(1)} (it is {level})")
         mentions = [m.start() for m in re.finditer("overstrid", s)]
+        hypothetical = _mask(s, [m.span() for m in HYPOTHETICAL.finditer(s)])
         if nothing:
             # Nothing was found (or judged). Every mention of overstriding must sit inside a statement that says so
             # (or that says what the check covers); no level word or hedge may stand outside one; and a sentence
             # about the verdict may not go on to qualify it ("..., though there is some", "..., which ... shows").
             governs = [CANT_JUDGE_GOVERNS, SCOPE, INABILITY] if level == "inconclusive" else [NEG_GOVERNS, SCOPE]
-            covered = _mask(s, [m.span() for rx in governs for m in rx.finditer(s)])
-            rest = "".join(" " if covered[i] else ch for i, ch in enumerate(s))
+            spans = [m.span() for rx in governs for m in rx.finditer(s)]
+            covered = _mask(s, spans)
+            rest = "".join(" " if covered[i] or hypothetical[i] else ch for i, ch in enumerate(s))
             on_topic = about or bool(mentions) or bool(TOPIC["verdict"].search(s))
+            # a contrast word right before a governing statement introduces it ("..., but not enough to point to
+            # overstriding"); anywhere else it qualifies the verdict ("No overstriding was detected, though there is
+            # some", "Though there is some, no overstriding was detected")
+            starts = {a for a, _ in spans}
+            qualifies = any(len(s) - len(s[m.end():].lstrip(" ,")) not in starts for m in CONTRAST.finditer(rest))
             bad = (any(not covered[i] for i in mentions)
                    or LEVEL_WORD.search(rest) or HEDGE_SUBJECT.search(rest)
                    or (mentions and CLAIM_LEFT.search(rest))
-                   or (on_topic and (CONTRAST.search(rest) or REVERSAL.search(s)))
+                   or (on_topic and (qualifies or REVERSAL.search(s)))
                    or (level == "inconclusive" and ASSERTS.search(s)))
             if bad:
                 errs.append("summary judges overstriding on a clip that could not be judged" if level == "inconclusive"
                             else "summary contradicts the verdict (implies overstriding)")
             continue
         if level == "possible":
-            if any(not _LIKELY_SET_ASIDE.search(s[max(0, m.start() - 40):m.start()])
+            if any(not hypothetical[m.start()] and not _LIKELY_SET_ASIDE.search(s[max(0, m.start() - 40):m.start()])
                    for m in re.finditer(r"\b(?:likely|probabl\w*)\b", s)):
                 errs.append("summary overstates the verdict (possible, not likely)")
             if re.search(r"\b(?:unlikely|improbabl\w*)\b", s):

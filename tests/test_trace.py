@@ -837,6 +837,7 @@ VERDICT_EVERYWHERE = [
     ("clean", "This check covers overstriding only, which your running clearly shows.", ["verdict"]),
     ("clean", "No clear overstriding was detected, though there is some.", ["verdict"]),
     ("clean", "There is some, though.", ["verdict"]),
+    ("clean", "Though there is some, no overstriding was detected.", ["verdict"]),
     ("front_view", "Verdict: likely.", ["verdict"]),
     ("front_view", "It is likely, though.", ["verdict"]),
     ("front_view", "It may be present.", ["verdict"]),
@@ -1072,3 +1073,21 @@ def test_a_shin_angle_keeps_its_direction(text, ok, rule):
     assert round(shin["median"]) == -11
     errs = fb.trace(_in_context(f, rule, text, ["shin"]), f, rule)
     assert (errs == []) == ok, errs
+
+
+# ---------------------------------------------------------------- the engine's own sentences, restated
+
+@pytest.mark.parametrize("reach, speed, fid, start", [
+    (0.28, None, "interpretation", "Your foot-ahead distance is somewhat higher"),
+    (0.28, 3.0, "interpretation", "Your foot-ahead distance is somewhat higher"),
+    (0.28, None, "change.1", "Across that range"),
+    (0.45, None, "change.1", "Across that range"),
+    (0.45, None, "change.1", "Entering the treadmill speed"),
+])
+def test_engine_sentences_naming_a_level_or_a_negation_still_trace(reach, speed, fid, start, rule):
+    """Restated as written, citing the facts auto_trace finds and the fact it came from (the reviewer's sweep)."""
+    f = build_findings(make_runner(gait="treadmill", reach_ic=reach)[0], speed, 175.0 if speed else None)[0]
+    sent = next(s for s in fb._sentences(fb.fact_table(f, rule)[fid]["about"]) if s.startswith(start))
+    ids = list(dict.fromkeys(fb.auto_trace(sent, f, rule)[0]["facts"] + [fid]))
+    reply = {"sentences": [{"text": sent, "facts": ids}], "cue_ids": fb.available_cue_ids(f, rule)[:1]}
+    assert fb.trace(reply, f, rule) == []

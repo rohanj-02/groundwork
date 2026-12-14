@@ -84,7 +84,10 @@ sees. The engine's own text is ASCII.
    - on a "not detected" or refused clip, no level word, and no hedge whose subject could be the verdict ("it may",
      "there might", "perhaps"), may stand outside a governing statement. A sentence that cites the verdict, or names
      it, may not go on to qualify it ("…, though there is some", "…, which your running shows"). A pronoun sentence
-     citing the verdict ("There is some, though.") is held to the same rules;
+     citing the verdict ("There is some, though.") is held to the same rules. A contrast word right before a
+     governing statement only introduces it ("…, but not enough on its own to point to overstriding"). The engine's
+     own hypotheticals keep their quoted level words when restated as written ('the signs would read "possible" at
+     the slow end', 'before the result can be stated as "likely"');
    - "likely" stays hedged;
    - "possible" is not stated as likely or certain;
    - "not detected" is not turned into overstriding. Every mention of overstriding must sit inside a negation that
