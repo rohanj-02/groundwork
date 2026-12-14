@@ -633,7 +633,9 @@ _PLAIN = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201b": "'", "\u2032": "
                         "\u2033": '"', "\u2026": "...", "\u00ba": "\u00b0", "\u1d52": "\u00b0", "\u02da": "\u00b0",
                         **{d: "-" for d in _DASHES}, **{s: " " for s in _SPACES}})
 _READABLE = re.compile(r"[\x20-\x7e\t\n\r\u00b0]")          # printable ASCII and the degree sign
-_OVER_STRIDE = re.compile(r"\bover(?:\.(?!\s)|[^A-Za-z0-9\s.!?;]|\s){0,3}strid", re.I)
+# the verb's stem in every inflection and spelling: overstride(s), overstriding, overstridden, and the past tense
+# overstrode, joined or split ("over-strode", "over strode"), all read as "overstrid..."
+_OVER_STRIDE = re.compile(r"\bover(?:\.(?!\s)|[^A-Za-z0-9\s.!?;]|\s){0,3}str[io]d", re.I)
 
 
 def _plain(text: str) -> str:
@@ -645,7 +647,8 @@ def _plain(text: str) -> str:
 
 def _normalise(text: str) -> str:
     """The text as the rules read it: plain (see _plain), a hyphen between letters read as a space ("step-rate" is
-    "step rate"), and "over-striding", "over_striding" or "over striding" read as "overstriding"."""
+    "step rate"), and every form of the verb overstride, however spelt ("over-striding", "over striding",
+    "overstrode"), read with the stem "overstrid", which every verdict rule keys on."""
     text = re.sub(r"(?<=[A-Za-z])-(?=[A-Za-z])", " ", _plain(text))
     return _OVER_STRIDE.sub("overstrid", text)
 

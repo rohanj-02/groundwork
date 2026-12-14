@@ -436,6 +436,34 @@ def test_spelling_variants_of_overstriding_are_checked_like_the_word(level, text
     assert any(w in e for e in errs for w in why), errs
 
 
+# every inflection of the verb is the verb (cycle 5, finding 3): overstride, overstrides, overstrode, overstriding
+OVERSTRODE = [
+    ("clean", "You clearly overstrode in this clip, and both signs agree.", ["verdict"]),
+    ("clean", "You overstrode throughout this clip; the signs say so.", ["verdict"]),
+    ("clean", "Both signs agree: you over-strode.", ["verdict"]),
+    ("front_view", "Both signs agree: you overstrode.", ["verdict"]),
+    ("front_view", "You overstrode in this clip, and both signs agree.", ["verdict"]),
+    ("overstride_estimated", "You overstrode in this clip, as both signs make plain.", ["verdict"]),
+    ("overstride_estimated", "Both signs agree that you over strode.", ["verdict"]),
+]
+
+
+@pytest.mark.parametrize("scenario, text, facts", OVERSTRODE)
+def test_every_inflection_of_overstride_is_checked(scenario, text, facts, rule):
+    f = findings_for(scenario)
+    errs = fb.trace(_in_context(f, rule, text, facts), f, rule)
+    assert any("verdict" in e or "judges overstriding" in e or "as certain" in e or "hedge" in e for e in errs), errs
+
+
+@pytest.mark.parametrize("scenario, text, facts", [
+    ("overstride_entered", "You probably overstrode in this clip.", ["verdict"]),
+    ("overstride_estimated", "You may have overstridden in this clip.", ["verdict"]),
+])
+def test_a_hedged_or_negated_overstrode_passes(scenario, text, facts, rule):
+    f = findings_for(scenario)
+    assert fb.trace(_in_context(f, rule, text, facts), f, rule) == []
+
+
 def test_a_spelling_variant_of_a_faithful_sentence_still_passes(rule):
     f = findings_for("clean")
     assert fb.trace(_verdict_reply(f, rule, "No over-striding was detected in this clip."), f, rule) == []
