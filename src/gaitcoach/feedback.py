@@ -947,12 +947,14 @@ INABILITY = re.compile(r"\b(?:could\s+not|couldn't|cannot|can't|was\s+not|wasn't
                        r"possible\s+to|not\s+able\s+to|unable\s+to)\s+(?:be\s+)?(?:judged?|assess(?:ed)?|checked?|told|tell|"
                        r"determined?|measured?|tracked|used)\b")
 # The engine's own hypotheticals name a level in quotes: 'the signs would read "possible" at the slow end and "not
-# detected" at the fast end', 'needed before the result can be stated as "likely"'. Restated as written, they are
-# not a claim about this clip, so their quoted level words are not checked as one. Only these forms, with the quotes.
+# detected" at the fast end', 'needed before the result can be stated as "likely"', 'within the current range the
+# reading could be "possible" or "not detected"'. Restated as written, they are not a claim about this clip, so
+# their quoted level words are not checked as one. Only these forms, with the quotes.
 _QUOTED_LEVEL = r'"(?:likely|possible|not detected)"'
 HYPOTHETICAL = re.compile(r"\bwould\s+read\s+(?:from\s+)?" + _QUOTED_LEVEL + r"(?:\s+at\s+the\s+\w+\s+end)?"
                           r"(?:\s+(?:and|to)\s+" + _QUOTED_LEVEL + r"(?:\s+at\s+the\s+\w+\s+end)?)?"
-                          r"|\bbefore\s+the\s+result\s+can\s+be\s+stated\s+as\s+" + _QUOTED_LEVEL)
+                          r"|\bbefore\s+the\s+result\s+can\s+be\s+stated\s+as\s+" + _QUOTED_LEVEL +
+                          r"|\breading\s+could\s+be\s+" + _QUOTED_LEVEL + r"\s+or\s+" + _QUOTED_LEVEL)
 CONTRAST = re.compile(r"\b(?:but|though|although|yet|however|still|nevertheless|nonetheless|except|which)\b")
 STATED_VERDICT = re.compile(r"\bverdict\b(?:\s+(?:for|of|on|in)\s+(?:this|the|your)\s+\w+)?\s*(?::|=|\bis\b|\bwas\b|"
                             r"\bremains\b|\breads\b|\bof\b)\s*[\"']?\s*(?:an?\s+)?(not\s+detected|not_detected|"

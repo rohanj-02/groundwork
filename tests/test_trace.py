@@ -1077,17 +1077,23 @@ def test_a_shin_angle_keeps_its_direction(text, ok, rule):
 
 # ---------------------------------------------------------------- the engine's own sentences, restated
 
-@pytest.mark.parametrize("reach, speed, fid, start", [
-    (0.28, None, "interpretation", "Your foot-ahead distance is somewhat higher"),
-    (0.28, 3.0, "interpretation", "Your foot-ahead distance is somewhat higher"),
-    (0.28, None, "change.1", "Across that range"),
-    (0.45, None, "change.1", "Across that range"),
-    (0.45, None, "change.1", "Entering the treadmill speed"),
+@pytest.mark.parametrize("reach, fps, speed, height, fid, start, level", [
+    (0.28, 60.0, None, None, "interpretation", "Your foot-ahead distance is somewhat higher", None),
+    (0.28, 60.0, 3.0, 175.0, "interpretation", "Your foot-ahead distance is somewhat higher", None),
+    (0.28, 60.0, None, None, "change.1", "Across that range", None),
+    (0.45, 60.0, None, None, "change.1", "Across that range", None),
+    (0.45, 60.0, None, None, "change.1", "Entering the treadmill speed", None),
+    # speed entered, height not, ends that differ: 'the reading could be "X" or "Y"' (cycle 4, finding 8)
+    (0.26, 30.0, 2.5, None, "change.1", "within the current range", "not_detected"),
+    (0.39, 30.0, 3.0, None, "change.1", "within the current range", "possible"),
 ])
-def test_engine_sentences_naming_a_level_or_a_negation_still_trace(reach, speed, fid, start, rule):
+def test_engine_sentences_naming_a_level_or_a_negation_still_trace(reach, fps, speed, height, fid, start, level, rule):
     """Restated as written, citing the facts auto_trace finds and the fact it came from (the reviewer's sweep)."""
-    f = build_findings(make_runner(gait="treadmill", reach_ic=reach)[0], speed, 175.0 if speed else None)[0]
+    f = build_findings(make_runner(gait="treadmill", reach_ic=reach, fps=fps)[0], speed, height)[0]
+    assert level is None or f["verdict"]["level"] == level
     sent = next(s for s in fb._sentences(fb.fact_table(f, rule)[fid]["about"]) if s.startswith(start))
-    ids = list(dict.fromkeys(fb.auto_trace(sent, f, rule)[0]["facts"] + [fid]))
-    reply = {"sentences": [{"text": sent, "facts": ids}], "cue_ids": fb.available_cue_ids(f, rule)[:1]}
+    ids = list(dict.fromkeys(fb.auto_trace(sent, f, rule)[0]["facts"] + [fid] + (["verdict"] if level else [])))
+    conf = f["advice"].get("confidence") or {}
+    extra = [{"text": conf["text"], "facts": ["confidence"]}] if conf.get("level") else []
+    reply = {"sentences": [{"text": sent, "facts": ids}] + extra, "cue_ids": fb.available_cue_ids(f, rule)[:1]}
     assert fb.trace(reply, f, rule) == []
