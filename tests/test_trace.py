@@ -370,3 +370,39 @@ def test_any_checker_error_counts_as_a_rejection(monkeypatch, possible, rule):
     out = fb.llm_feedback(possible, rule, cfg)
     assert out["source"] == "template" and len(out["rejected"]) == 2
     assert all("could not be checked" in errs[0] for errs in out["rejected"])
+
+
+# ---------------------------------------------------------------- the template traces everywhere (cycle-2 guard)
+
+def _template_errors(f, rule):
+    t = fb.template(f, rule)
+    return fb.trace({"sentences": fb.auto_trace(t["summary"], f, rule), "cue_ids": t["cue_ids"]}, f, rule)
+
+
+@pytest.mark.parametrize("clip", ["s003", "s004", "s005", "s006"])
+def test_the_template_traces_at_every_speed_and_height(clip, rule):
+    """78 settings per sample clip: the checker must never reject the engine's own wording."""
+    from conftest import FIXTURE_POSE
+    from gaitcoach.pose import PoseSeq
+    pose = PoseSeq.load(FIXTURE_POSE / f"{clip}.npz")
+    bad = []
+    for sp in (None, 2.0, 2.5, 2.8, 3.0, 3.3, 3.5, 4.0, 4.5, 5.0, 6.0, 7.0, 8.0):
+        for h in (None, 150.0, 165.0, 172.0, 185.0, 200.0):
+            errs = _template_errors(build_findings(pose, sp, h)[0], rule)
+            if errs:
+                bad.append((sp, h, errs))
+    assert bad == []
+
+
+@pytest.mark.parametrize("facing", ["right", "left"])
+def test_the_template_traces_across_synthetic_runners(facing, rule):
+    """144 synthetic runners per facing: reach from short to long, 30 to 120 fps, speed and height entered or not."""
+    import itertools
+    bad = []
+    for reach, fps, sp, h in itertools.product((0.12, 0.2, 0.28, 0.33, 0.38, 0.45), (30.0, 60.0, 120.0),
+                                               (None, 2.5, 3.0, 4.0), (None, 175.0)):
+        f = build_findings(make_runner(gait="treadmill", reach_ic=reach, fps=fps, facing=facing)[0], sp, h)[0]
+        errs = _template_errors(f, rule)
+        if errs:
+            bad.append((reach, fps, sp, h, errs))
+    assert bad == []
