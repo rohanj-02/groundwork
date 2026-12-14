@@ -31,7 +31,9 @@ any of these fails.
 2. **Numbers:** every number in it, whether written as digits or words, equals a value of a cited fact, at the
    precision written and in the same unit. Units are percentile, percent, steps per minute, degrees, leg lengths,
    leg lengths per second, m/s, km/h, m and cm. A number with no unit must still belong to a cited fact. So a number
-   taken from a fact the sentence does not cite is rejected, even if it appears elsewhere in the findings.
+   taken from a fact the sentence does not cite is rejected, even if it appears elsewhere in the findings. A decimal
+   written without its leading zero (".36") is read like "0.36". A digit the checker cannot read as a number, such
+   as one glued to a word or a full stop ("hips.62"), rejects the reply.
 3. **Topics:**
    - A sentence that names a measured topic must cite that topic's fact. The topics are the verdict or overstriding,
      foot ahead of hip, shin angle, knee bend, step rate, stride length and confidence.

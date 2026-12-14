@@ -629,7 +629,23 @@ _UNIT_RE = [
 ]
 STRICT_UNITS = {"percentile", "percent", "spm", "degrees", "ll_per_s", "ll", "speed_ms", "kmh", "mph", "cm", "mm",
                 "m", "inch", "feet", "kg", "years"}
-_NUM = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)")
+# "0.36", "36" and ".36"; not the inner parts of "1.2.3" or a digit glued to a word ("s003")
+_NUM = re.compile(r"(?<![\w.])(\d*\.\d+|\d+(?:\.\d+)?)")
+
+
+def _unread_numbers(text: str) -> list[str]:
+    """Words holding a digit that _numbers_with_units does not read, such as "hips.62" or "v2".
+
+    A reply may not carry a number the checker cannot check, so these are rejected rather than skipped."""
+    text = _words_to_digits(text)
+    read: set[int] = set()
+    for m in _NUM.finditer(text):
+        read.update(range(m.start(1), m.end(1)))
+    out = []
+    for m in re.finditer(r"\S+", text):
+        if any(ch.isdecimal() and m.start() + i not in read for i, ch in enumerate(m.group(0))):
+            out.append(m.group(0))
+    return out
 
 
 def _numbers_with_units(text: str) -> list[tuple[str, str | None]]:
@@ -862,6 +878,8 @@ def validate(reply: dict, findings: dict, rule: dict) -> list[str]:
         pool = sets[unit] if unit in STRICT_UNITS else sets["any"]
         if not _is_grounded(num, pool):
             errs.append(f"number not in findings: {num}" + (f" ({unit})" if unit else ""))
+    for word in _unread_numbers(summary):
+        errs.append(f"number the checker cannot read: {word}")
     low = summary.lower()
     for m in QUANT_WORDS.finditer(low):
         if not (m.group(0).startswith("half") and "middle half" in low):

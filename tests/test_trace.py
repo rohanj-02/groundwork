@@ -101,6 +101,11 @@ REJECTS = {
     "overstated_verdict": ([("You are definitely overstriding.", ["verdict"])], None, "certainty"),
     "invented_cue": ([], ["barefoot_drills"], "unknown cue"),
     "cue_not_for_clip": ([], ["refilm"], "does not apply"),
+    # a decimal without its leading zero is still a number (cycle-1 review, finding 1)
+    "leading_dot_decimal": ([("Your foot landed .99 leg lengths ahead of your hips.", ["reach"])], None, "number"),
+    "leading_dot_metres": ([("Your stride was .5 m longer than most runners'.", ["stride"])], None, "number"),
+    "digit_after_full_stop": ([("Your foot landed ahead of your hips.62 percent of runners land further back.",
+                                ["reach"])], None, "number"),
 }
 
 
@@ -123,6 +128,23 @@ def test_malformed_replies_are_rejected(reply, why, possible, rule):
     assert any(why in e for e in fb.trace(reply, possible, rule))
 
 
+@pytest.mark.parametrize("text, expected", [
+    (".36 leg lengths", [(".36", "ll")]),
+    ("from .5 to 1.5 m", [(".5", "m"), ("1.5", "m")]),
+    ("0.36 leg lengths", [("0.36", "ll")]),
+    ("version 1.2.3", [("1.2", None)]),          # the inner parts of a version-like string are not numbers
+])
+def test_numbers_are_read_with_or_without_a_leading_zero(text, expected):
+    assert fb._numbers_with_units(text) == expected
+
+
+def test_a_correct_value_without_its_leading_zero_traces(possible, rule):
+    reach = {e["id"]: e for e in possible["advice"]["evidence"]}["reach_ic"]["value"]
+    text = f"Your foot landed {reach:.2f} leg lengths ahead of your hips.".replace(" 0.", " .")
+    assert " ." in text
+    assert fb.trace(_reply(*BASE, (text, ["reach"]), f=possible, rule=rule), possible, rule) == []
+
+
 def test_a_sentence_with_two_claims_needs_both_facts(possible, rule):
     reply = _reply(*BASE, ("Your foot landed far ahead, and your shin angle was around the 25th percentile.", ["reach"]),
                    f=possible, rule=rule)
@@ -140,3 +162,24 @@ def test_template_feedback_carries_its_trace(possible, rule):
     assert fbk["source"] == "template"
     assert " ".join(s["text"] for s in fbk["trace"]) == fbk["summary"]
     assert fb.trace({"sentences": fbk["trace"], "cue_ids": [c["id"] for c in fbk["cues"]]}, possible, rule) == []
+
+
+# ---------------------------------------------------------------- through llm_feedback, with the model mocked
+
+def _model_says(monkeypatch, reply):
+    from gaitcoach import llm
+    monkeypatch.setattr(llm, "chat", lambda cfg, messages, timeout=120.0: __import__("json").dumps(reply))
+    return llm.LLMConfig("ollama", "m", "http://127.0.0.1:11434")
+
+
+def test_an_invented_leading_dot_number_falls_back_to_the_template(monkeypatch, rule):
+    f = findings_for("clean")
+    conf = f["advice"]["confidence"]["level"]
+    cfg = _model_says(monkeypatch, {"sentences": [
+        {"text": "No overstriding was detected in this clip.", "facts": ["verdict"]},
+        {"text": "Your foot landed .62 leg lengths ahead of your hips.", "facts": ["reach"]},
+        {"text": f"Confidence in this result is {conf}.", "facts": ["confidence"]}],
+        "cue_ids": fb.available_cue_ids(f, rule)[:1]})
+    out = fb.llm_feedback(f, rule, cfg)
+    assert out["source"] == "template"
+    assert any(".62" in e for errs in out["rejected"] for e in errs), out["rejected"]
