@@ -1328,10 +1328,13 @@ def _sign_statuses(findings: dict) -> dict[str, str]:
 # "two" and one other word between ("both signs", "both of your signs", "the two signs", "each sign", "2 signs",
 # "neither of the two signs", "no clear sign", "only one of your two signs"). Not "no sign of overstriding", which
 # is about the verdict. With no quantifier, "the signs" are both signs (_SIGNS).
-_SIGN_COUNT = re.compile(
-    r"\b(?:only\s+|just\s+)?(both|each|every|all|two|2|neither|none|no|zero|not\s+one|not\s+a\s+single|one|1|"
-    r"a\s+single)(?:\s+of)?(?:\s+(?:the|your|these|those|its|my))?(?:\s+(?:two|2))?(?:\s+(?!of\b|signs?\b)[a-z]+)?"
-    r"\s+signs?\b(?!\s+of\b)")
+_COUNT_HEAD = (r"\b(?:only\s+|just\s+)?(both|each|every|all|two|2|neither|none|no|zero|not\s+one|not\s+a\s+single|one|"
+               r"1|a\s+single)(?:\s+of)?(?:\s+(?:the|your|these|those|its|my))?(?:\s+(?:two|2))?"
+               r"(?:\s+(?!of\b|signs?\b)[a-z]+)?\s+signs?\b")
+_SIGN_COUNT = re.compile(_COUNT_HEAD + r"(?!\s+of\b)")
+# "both signs of (possible) overstriding stand out": a count too, but only as the subject of the direction phrase
+# right after it; "with no clear sign of overstriding, your foot landed within the usual range" is not one
+_SIGN_COUNT_OF = re.compile(_COUNT_HEAD + r"\s+of\s+(?:(?:possible|likely|probable|clear)\s+)?(?:overstrid\w*|it|this)\b")
 _COUNT_OF = {"both": 2, "each": 2, "every": 2, "all": 2, "two": 2, "2": 2, "neither": 0, "none": 0, "no": 0,
              "zero": 0, "not one": 0, "not a single": 0, "one": 1, "1": 1, "a single": 1}
 _SIGNS = re.compile(r"\bsigns\b(?!\s+of\b)")
@@ -1391,6 +1394,10 @@ def _direction_errors(text: str, status: dict[str, str], cited: list[str] = (), 
         prev = []
         for c in _clauses(sent):
             q = _SIGN_COUNT.search(c) if status else None
+            if status and not q:
+                starts = {a for _, a, _ in _direction_claims(c)}
+                q = next((m for m in _SIGN_COUNT_OF.finditer(c)
+                          if (after := _AFTER_COUNT.match(c, m.end())) and after.end() in starts), None)
             named = [sid for sid, rx in SIGN_WORDS.items() if rx.search(c) and sid in status]
             both = None if named or q or not status else _SIGNS.search(c)            # "the signs stand out"
             cited_signs = [sid for sid in cited if sid in status]

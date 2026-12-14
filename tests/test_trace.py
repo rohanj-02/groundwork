@@ -1309,7 +1309,10 @@ COUNT_REJECTS = [
     ("overstride_entered", "No clear signs were detected in this clip.", ["verdict"]),
     ("overstride_estimated", "Both signs clearly show it.", ["verdict"]),
     ("overstride_entered", "Both signs were found to be within the usual range.", ["verdict"]),
-    ("clean", "Both signs were found to stand out.", ["verdict"]),
+    ("clean", "Both signs were found to stand out.", ["verdict"]),    # "signs of overstriding" counted when it is the subject of the direction phrase (cycle 5, finding 1)
+    ("overstride_estimated", "Both signs of possible overstriding stand out.", ["verdict"]),
+    ("overstride_estimated", "Each sign of possible overstriding stands out.", ["verdict"]),
+    ("overstride_estimated", "Both signs of overstriding stand out, so it is possible.", ["verdict"]),
 ]
 
 
@@ -1344,6 +1347,8 @@ def test_a_count_of_signs_must_match_the_clip(scenario, text, facts, rule):
     ("clean", "Both signs were seen to be within the usual range.", ["verdict"]),
     ("clean", "The video shows both signs within the usual range.", ["verdict"]),
     ("clean", "Neither sign was found to stand out.", ["verdict"]),
+    ("overstride_entered", "Both signs of overstriding stand out.", ["verdict"]),
+    ("clean", "With no clear sign of overstriding, your foot landed within the usual range.", ["verdict", "reach"]),
     ("overstride_entered", "Neither sign was found to be within the usual range.", ["verdict"]),
     ("overstride_entered", "Both signs were found to stand out.", ["verdict"]),
 ])
@@ -1564,3 +1569,26 @@ def test_engine_sentences_naming_a_level_or_a_negation_still_trace(reach, fps, s
     extra = [{"text": conf["text"], "facts": ["confidence"]}] if conf.get("level") else []
     reply = {"sentences": [{"text": sent, "facts": ids}] + extra, "cue_ids": fb.available_cue_ids(f, rule)[:1]}
     assert fb.trace(reply, f, rule) == []
+
+
+# ---------------------------------------------------------------- the checker never raises
+
+_FUZZ_WORDS = ("none of your no neither not one both each the signs sign of overstriding overstrode it this was were "
+               "found to be within usual range stand out stands stood lower higher than 95% 5% of reference runners in "
+               "the top bottom would read \"likely\" \"possible\" \"not detected\" at slow fast end from to reading "
+               "could be or before result can stated as verdict , : ; ( ) your foot shin knee step rate failed and it "
+               "is clearly may perhaps seemed pointed if not likely possible confidence high highest moderate on side "
+               "could determined judged this clip only one").split(" ")
+
+
+def test_the_checker_never_raises_on_random_wording(rule):
+    """600 seeded random replies built from the words the rules key on, over every verdict level: each is checked,
+    none makes the checker raise (a crash would fall back to the template, but should not happen)."""
+    import random
+    rnd = random.Random(5)
+    clips = [findings_for(n) for n in ("clean", "overstride_estimated", "overstride_entered", "front_view")]
+    for _ in range(600):
+        f = rnd.choice(clips)
+        text = " ".join(rnd.choice(_FUZZ_WORDS) for _ in range(rnd.randint(3, 25))) + "."
+        ids = rnd.sample(["verdict", "reach", "shin", "knee", "step_rate", "confidence"], rnd.randint(1, 3))
+        assert isinstance(fb.trace({"sentences": [{"text": text, "facts": ids}], "cue_ids": []}, f, rule), list)
