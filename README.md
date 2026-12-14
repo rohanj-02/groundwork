@@ -135,6 +135,19 @@ machine under `out/web/`. Analysing an upload, or a sample without cached pose i
 from the step above. A speed or height outside the ranges above is ignored, and the speed is then estimated from the
 video (the report says which). A finished report's address (`#job=…`) still opens after the server restarts.
 
+**Who can start an analysis.** The server has no login, so it checks where each request comes from:
+- A request that starts an analysis or an upload is accepted from the server's own page (its `Origin` matches the
+  address the page was opened at) and from tools that send no `Origin`, such as `curl` or a script.
+- A request that another website makes from your browser is refused with 403, before any upload is read or any
+  model is called. Otherwise any page you visit while the server runs could start analyses, fill `out/web/` or
+  spend a hosted model's credits.
+- Every request must name the server as `localhost`, `127.0.0.1`, `[::1]` or an IP address. Anything else is refused,
+  which blocks a page that points its own domain name at your machine (DNS rebinding). With `--host 0.0.0.0`, open
+  the page by the machine's IP address. To use a name instead, start the server with `--host` set to that name.
+- `npm run dev` forwards the page's own address to the server, so the development app passes the same check.
+
+Anyone who can reach the port can still use it. Keep the default `127.0.0.1` unless you trust the network.
+
 ### Optional: LLM wording
 
 By default the feedback is a fixed template. A language model can reword it. Each reply goes through the checker

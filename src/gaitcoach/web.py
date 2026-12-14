@@ -2,9 +2,14 @@
 
 Everything runs on this machine; uploads are stored under out/web/ and never
 leave it.
+
+Only the server's own page may start a job. A browser request whose Origin is another site, or that arrives under
+a host name the server does not answer to (DNS rebinding), is refused; requests without an Origin (curl, scripts)
+are accepted. See _refusal.
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
 import threading
@@ -14,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlparse, urlsplit
 
 from . import limits
 
@@ -42,6 +47,51 @@ _jobs: dict[str, dict] = {}
 _lock = threading.Lock()
 _pool = ThreadPoolExecutor(max_workers=1)     # pose tracking is heavy; one clip at a time
 _llm = None                                    # llm.LLMConfig, an Ollama model name, or None
+_LOOPBACK = {"localhost", "127.0.0.1", "::1"}
+_names: set[str] = set()                       # the name given to --host, when it is a name and not 0.0.0.0
+
+
+def _host_port(value: str, scheme: str = "http") -> tuple[str, int] | None:
+    """("localhost", 8642) from "localhost:8642" or "http://localhost:8642"; None if it does not parse."""
+    try:
+        u = urlsplit(value if "://" in value else f"{scheme}://{value}")
+        port = u.port or {"http": 80, "https": 443}.get(u.scheme)
+    except ValueError:
+        return None
+    return (u.hostname, port) if u.hostname and port else None
+
+
+def _known_host(name: str) -> bool:
+    """A host name the server answers to: loopback, an IP address, or the name it was started with (--host).
+
+    A page that rebinds its own domain name to this machine sends that name, so it is refused; an IP address
+    cannot be rebound."""
+    if name in _LOOPBACK or name in _names:
+        return True
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        return False
+    return True
+
+
+def _refusal(method: str, headers) -> str | None:
+    """Why a request must be refused, or None. Every request needs a Host the server answers to; a POST from a
+    browser must come from the server's own page (Origin equal to Host). A request without an Origin, as curl
+    sends it, is accepted: a browser always sends one with a POST."""
+    host = headers.get("Host")
+    here = _host_port(host) if host else None
+    if host and (here is None or not _known_host(here[0])):
+        return ("Unexpected Host header. Open the page at http://127.0.0.1 or http://localhost with the server's "
+                "port, or start the server with --host set to the name you use.")
+    if method != "POST":
+        return None
+    origin = headers.get("Origin")
+    if origin is not None and (here is None or _host_port(origin) != here):
+        return "Refused: this request came from another site. Start the analysis from the gaitcoach page itself."
+    if headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+        return "Refused: this request came from another site. Start the analysis from the gaitcoach page itself."
+    return None
 
 
 def _num(q: dict, key: str, lo: float, hi: float) -> float | None:
@@ -143,6 +193,9 @@ class Handler(BaseHTTPRequestHandler):
                 "capture_fps": _num(q, "fps", *limits.CAPTURE_FPS)}
 
     def do_GET(self):
+        refused = _refusal("GET", self.headers)
+        if refused:
+            return self._json({"error": refused}, 403)
         url = urlparse(self.path)
         parts = [p for p in url.path.split("/") if p]
         classic = resources.files("gaitcoach").joinpath("webui/index.html")
@@ -182,6 +235,10 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"error": "not found"}, 404)
 
     def do_POST(self):
+        refused = _refusal("POST", self.headers)                 # before reading any upload
+        if refused:
+            self.close_connection = True
+            return self._json({"error": refused}, 403)
         url = urlparse(self.path)
         q = parse_qs(url.query)
         job_id = uuid.uuid4().hex[:12]
@@ -222,6 +279,9 @@ class Handler(BaseHTTPRequestHandler):
 def serve(host: str = "127.0.0.1", port: int = 8642, llm=None):
     global _llm
     _llm = llm
+    name = host.strip("[]").lower()
+    if name and not _known_host(name):
+        _names.add(name)                       # --host mymac.local: answer to that name as well
     JOBS_DIR.mkdir(parents=True, exist_ok=True)
     httpd = ThreadingHTTPServer((host, port), Handler)
     print(f"gaitcoach is running at http://{host}:{port}  (Ctrl+C to stop)", flush=True)

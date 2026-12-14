@@ -371,3 +371,71 @@ def test_classic_page_does_not_call_a_hosted_model_local(site):
     """The page names who wrote the wording; a hosted provider must not be shown as a local model."""
     page = request("GET", "/classic").body.decode()
     assert "hosted model" in page and "source.startsWith('ollama:')" in page
+
+
+# ---------------------------------------------------------------- who may start a job (cycle-1 review, finding 7)
+
+EVIL = "https://evil.example"
+
+
+@pytest.fixture
+def no_hosted_calls(monkeypatch):
+    """A hosted model configured, with every call counted: a refused request must not reach it."""
+    from gaitcoach import llm
+    calls = []
+    monkeypatch.setattr(web, "_llm", llm.LLMConfig("openai", "some-model", "https://llm.example/v1", "sk-test"))
+    monkeypatch.setattr(llm, "chat", lambda cfg, messages, timeout=120.0: calls.append(1) or "{}")
+    return calls
+
+
+@pytest.mark.parametrize("headers", [
+    {"Origin": EVIL},                                               # fetch(..., {mode: "no-cors"}) from any site
+    {"Origin": "null"},                                             # a sandboxed iframe or a file:// page
+    {"Origin": "http://localhost:5173"},                            # another port on this machine, not proxied
+    {"Origin": "http://evil.example:8642", "Host": "evil.example:8642"},   # DNS rebinding: its own name
+    {"Sec-Fetch-Site": "cross-site"},                               # a browser that left Origin out
+])
+def test_cross_site_requests_cannot_start_a_sample_job(site, no_hosted_calls, headers):
+    r = request("POST", "/api/analyze_sample?clip=demo_s123.mov", headers=headers)
+    assert r.status == 403 and "error" in r.json()
+    wait_for_jobs()
+    assert web._jobs == {} and no_hosted_calls == []
+
+
+def test_cross_site_requests_cannot_upload(site):
+    r = request("POST", "/api/analyze?name=x.mov", body=b"A" * 1000, headers={"Origin": EVIL})
+    assert r.status == 403
+    assert web._jobs == {} and not any(web.JOBS_DIR.iterdir())
+
+
+@pytest.mark.parametrize("path", ["/", "/api/samples", "/api/jobs/0123456789ab"])
+def test_a_rebound_host_name_is_refused_for_reading_too(site, path):
+    r = request("GET", path, headers={"Host": "evil.example:8642"})
+    assert r.status == 403 and "Host" in r.json()["error"]
+
+
+@pytest.mark.parametrize("headers", [
+    {},                                                             # curl, scripts: no Origin
+    {"Host": "127.0.0.1:8642", "Origin": "http://127.0.0.1:8642", "Sec-Fetch-Site": "same-origin"},
+    {"Host": "localhost:8642", "Origin": "http://localhost:8642"},
+    {"Host": "[::1]:8642", "Origin": "http://[::1]:8642"},
+    {"Host": "LOCALHOST:8642", "Origin": "http://localhost:8642"},
+    {"Host": "localhost:5173", "Origin": "http://localhost:5173"},  # npm run dev forwards the page's own Host
+    {"Host": "192.168.1.5:8642", "Origin": "http://192.168.1.5:8642"},    # --host 0.0.0.0, opened by address
+])
+def test_the_servers_own_page_and_curl_can_start_a_job(site, headers):
+    r = request("POST", "/api/analyze_sample?clip=demo_s123.mov", headers=headers)
+    assert r.status == 200, r.json()
+    wait_for_jobs()
+    assert request("GET", f"/api/jobs/{r.json()['job']}", headers={"Host": headers.get("Host", "localhost")}).json()[
+        "status"] == "done"
+
+
+def test_a_name_given_to_host_is_accepted(site, monkeypatch):
+    r = request("GET", "/api/samples", headers={"Host": "mymac.local:8642"})
+    assert r.status == 403
+    monkeypatch.setattr(web, "_names", {"mymac.local"})
+    assert request("GET", "/api/samples", headers={"Host": "mymac.local:8642"}).status == 200
+    r = request("POST", "/api/analyze_sample?clip=demo_s123.mov",
+                headers={"Host": "mymac.local:8642", "Origin": "http://mymac.local:8642"})
+    assert r.status == 200
