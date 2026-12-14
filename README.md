@@ -42,8 +42,8 @@ flowchart LR
 
 - **Tracking** runs MediaPipe in two passes: it finds the runner in a few frames per second, then tracks every
   frame inside the runner's region. Both passes run several pose models in parallel threads (`pose.default_workers()`:
-  half the cores, at most four). On an Apple M5 Pro this tracks the 480p sample clips at 71 to 95 frames per second,
-  against 31 to 39 single-threaded, with the same measurements ([throughput.md](docs/validation/throughput.md)).
+  half the cores, at most four). On an Apple M5 Pro this tracks the 480p sample clips at 72 to 102 frames per second,
+  against 33 to 43 single-threaded, with the same measurements ([throughput.md](docs/validation/throughput.md)).
 - **Landing detection** works from whichever ankle is furthest ahead of the hip, so pose-model left/right swaps do not
   break it. Contact is placed 30 ms after peak forward reach, a delay measured against force plates.
 - **Two signs** decide overstriding: foot ahead of hip at landing and shin angle just after landing. A single sign that

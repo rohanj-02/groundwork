@@ -155,6 +155,16 @@ class InputError(ValueError):
     """A problem with the clip or the setup that one plain sentence explains (shown as is to the user)."""
 
 
+def _keep_at_most(inflight: set, limit: int) -> set:
+    """Block until at most `limit` of these futures are unfinished; return the unfinished ones.
+
+    wait() is given only unfinished futures, so it blocks until one completes (given finished ones too, it would
+    return at once and the caller would spin)."""
+    while len(inflight) > limit:
+        _, inflight = wait(inflight, return_when=FIRST_COMPLETED)
+    return inflight
+
+
 def default_workers() -> int:
     """Pose inference threads: half the cores, at most four (more stops paying off for one clip)."""
     return max(1, min(4, (os.cpu_count() or 2) // 2))
@@ -224,7 +234,8 @@ def extract(video: Path, model: Path, capture_fps: float | None = None, timings:
             made.append(local.lm)
         return _people(local.lm.detect(img), width, height)
 
-    pending: list = []
+    pending: list = []                               # every sample, in frame order
+    inflight: set = set()                            # the ones not finished yet
     with ThreadPoolExecutor(workers) as pool:
         i = 0
         while True:
@@ -233,8 +244,8 @@ def extract(video: Path, model: Path, capture_fps: float | None = None, timings:
                 break
             if i % every == 0:
                 pending.append(pool.submit(detect, as_image(frame)))
-                while sum(not f.done() for f in pending) > 2 * workers:   # keep few decoded frames waiting
-                    wait(pending, return_when=FIRST_COMPLETED)
+                inflight.add(pending[-1])
+                inflight = _keep_at_most(inflight, 2 * workers)   # keep few decoded frames waiting
             i += 1
         samples = [f.result() for f in pending]
     for lm in made:

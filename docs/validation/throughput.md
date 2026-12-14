@@ -18,20 +18,25 @@ clips are the four Arellano 2015 treadmill clips: 853×480 pixels at 30 frames/s
 
 Command: `uv run python scripts/bench_pose.py data/clips/arellano2015_s00{3,4,5,6}.mov`. It runs 3 times per setting,
 alternating settings so that load hits them alike, and reports the median with the min to max in brackets.
-Run on 13 Dec 2026:
+Run on 13 Dec 2026, after pass 1 stopped busy-waiting for room in its queue (it had re-checked finished work in
+a loop, using a core while the pose models ran):
 
-load average before: { 3.21 4.54 4.50 }
+load average before: { 2.54 2.76 2.69 }
 | clip | frames | workers | frames/s (median, min-max of runs) | pass 2 frames/s | pass 1 s | pass 2 s | total s |
 |---|---|---|---|---|---|---|---|
-| arellano2015_s003 | 299 | 1 | 35.2 (35.2-35.3) | 52.9 | 2.82 | 5.65 | 8.49 |
-| arellano2015_s003 | 299 | 4 | 86.3 (85.4-86.6) | 115.3 | 0.88 | 2.59 | 3.46 |
-| arellano2015_s004 | 301 | 1 | 38.7 (38.3-39.5) | 55.6 | 2.36 | 5.41 | 7.77 |
-| arellano2015_s004 | 301 | 4 | 95.1 (95.0-95.7) | 121.5 | 0.67 | 2.48 | 3.17 |
-| arellano2015_s005 | 295 | 1 | 34.5 (34.4-34.5) | 47.8 | 2.39 | 6.17 | 8.56 |
-| arellano2015_s005 | 295 | 4 | 79.0 (78.3-80.5) | 97.8 | 0.72 | 3.02 | 3.73 |
-| arellano2015_s006 | 289 | 1 | 30.9 (30.4-31.0) | 44.4 | 2.85 | 6.51 | 9.37 |
-| arellano2015_s006 | 289 | 4 | 71.0 (67.8-71.9) | 92.2 | 0.94 | 3.14 | 4.07 |
-load average after: { 4.22 4.56 4.52 }
+| arellano2015_s003 | 299 | 1 | 38.8 (38.7-39.1) | 52.6 | 2.04 | 5.68 | 7.70 |
+| arellano2015_s003 | 299 | 4 | 90.0 (89.5-90.3) | 116.2 | 0.75 | 2.57 | 3.32 |
+| arellano2015_s004 | 301 | 1 | 43.3 (43.2-43.3) | 55.2 | 1.50 | 5.46 | 6.96 |
+| arellano2015_s004 | 301 | 4 | 102.2 (100.2-102.5) | 124.6 | 0.53 | 2.42 | 2.94 |
+| arellano2015_s005 | 295 | 1 | 38.0 (38.0-38.0) | 47.6 | 1.57 | 6.20 | 7.76 |
+| arellano2015_s005 | 295 | 4 | 82.7 (81.9-83.7) | 97.9 | 0.56 | 3.01 | 3.57 |
+| arellano2015_s006 | 289 | 1 | 33.4 (33.3-33.4) | 44.1 | 2.11 | 6.56 | 8.66 |
+| arellano2015_s006 | 289 | 4 | 71.7 (71.5-78.3) | 88.6 | 0.77 | 3.26 | 4.03 |
+load average after: { 4.26 3.15 2.84 }
+
+The run before that change (load average 3 to 5) measured the same pass 2 times to within 0.12 s, but pass 1 took 2.36
+to 2.85 s with one worker (now 1.50 to 2.11 s) and 0.67 to 0.94 s with four (now 0.53 to 0.77 s). Frames/s were 30.9
+to 38.7 with one worker and 71.0 to 95.1 with four.
 
 With one worker the rate depends on how busy the machine is. The same command, run earlier the same day while the
 machine was busier, measured 26.6, 29.5, 26.1 and 23.0 frames/s for s003 to s006. Running the analysis end to end

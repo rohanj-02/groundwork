@@ -131,3 +131,31 @@ def test_extract_says_when_a_file_is_not_a_readable_video(tmp_path):
     with pytest.raises(InputError, match="could not be read as a video") as e:
         extract(video, model)
     assert str(tmp_path) not in str(e.value)          # the web app shows this text; no server paths in it
+
+
+# ---------------------------------------------------------------- pass-1 back-pressure (cycle-1 review, finding 8)
+
+def test_back_pressure_waits_without_spinning(monkeypatch):
+    """Waiting for room in the queue blocks on unfinished work only: finished futures used to make wait() return at
+    once, so the loop spun on one core for the whole of pass 1."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    from gaitcoach import pose
+    calls = []
+    real_wait = pose.wait
+
+    def counted(fs, **kw):
+        calls.append(len(fs))
+        return real_wait(fs, **kw)
+    monkeypatch.setattr(pose, "wait", counted)
+    workers, n, limit = 4, 60, 8
+    inflight: set = set()
+    with ThreadPoolExecutor(workers) as pool:
+        for _ in range(n):
+            inflight.add(pool.submit(time.sleep, 0.01))
+            inflight = pose._keep_at_most(inflight, limit)
+            assert len(inflight) <= limit
+            assert sum(not f.done() for f in inflight) <= limit
+    assert len(calls) <= n                     # at most one wait per submission (the spinning loop made thousands)
+
