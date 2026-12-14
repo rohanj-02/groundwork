@@ -627,3 +627,113 @@ def test_no_percentile_is_accepted_unit_first_where_it_is_rejected_unit_last(rul
             if ea and not eb:
                 bypass.append((name, s["id"], m))
     assert bypass == []
+
+
+# ---------------------------------------------------------------- faithful paraphrases must pass (cycle-3 corpus)
+#
+# The cycle-3 reviewer's 57 hand-written faithful sentences, each sent between the clip's headline (citing verdict)
+# and its confidence sentence. A strict xfail marks a sentence the checker rejects on purpose (a documented strictness
+# rule): if the rule changes, the test fails and says so.
+
+STRICT_CERTAIN = pytest.mark.xfail(strict=True, reason="documented strictness: 'certain' names confidence, which this "
+                                                       "sentence does not cite")
+FAITHFUL = {
+    "clean": [
+        pytest.param("Neither your foot position nor your shin angle stood out from reference runners.",
+                     ["reach", "shin"], marks=pytest.mark.xfail(strict=True, reason="cycle 3 finding 4")),
+        ("None of the signs stood out from reference runners at this speed.", ["verdict"]),
+        ("Your foot did not land unusually far ahead of your hips.", ["reach"]),
+        ("Your foot landed within the usual distance ahead of your hips, at 0.26 leg lengths.", ["reach"]),
+        ("Your foot landed 0.26 leg lengths ahead of your hips, which is within the usual range.", ["reach"]),
+        ("Your foot landed 0.26 leg lengths ahead of your hips, around the 65th percentile, which is typical.",
+         ["reach"]),
+        ("Your shin angle just after landing was lower than most reference runners, at -11 degrees.", ["shin"]),
+        ("Your shin angle of -11 degrees was below the 5th percentile, so it is not a sign of overstriding.",
+         ["shin", "verdict"]),
+        ("This clip does not show overstriding.", ["verdict"]),
+        ("This clip doesn't show any signs of overstriding.", ["verdict"]),
+        ("There's no sign of overstriding in this clip.", ["verdict"]),
+        pytest.param("Neither sign suggests overstriding.", ["verdict"], marks=pytest.mark.xfail(
+            strict=True, reason="documented strictness: not one of the governed negations listed in check 7")),
+        ("Your foot landing was not unusual, and your shin angle was lower than most runners.", ["reach", "shin"]),
+        ("Your foot didn't land any further ahead of your hips than most reference runners.", ["reach"]),
+        ("Your foot landing was typical, not further ahead than most runners.", ["reach"]),
+        ("Your step rate was 170 steps per minute, which is context rather than a fault.", ["step_rate"]),
+        ("Your cadence of 170 was between the 36th and 66th percentile.", ["step_rate"]),
+        ("Your stride length was 2.07 m, or 2.46 leg lengths.", ["stride"]),
+        ("Your knee was more bent at landing than most reference runners, at 33 degrees.", ["knee"]),
+        ("With no clear sign of overstriding, your foot landed within the usual range.", ["verdict", "reach"]),
+        ("Overstriding was not seen in this clip, and neither sign stood out.", ["verdict"]),
+        ("The analysis found no overstriding, since your foot did not land further ahead than usual.",
+         ["verdict", "reach"]),
+        ("No overstriding was detected because neither sign stood out.", ["verdict"]),
+        ("Overstriding wasn't detected in this clip.", ["verdict"]),
+        ("Your foot position and shin angle were both within or below the usual range.", ["reach", "shin"]),
+        ("Confidence is moderate because the speed was estimated from the video.", ["confidence"]),
+    ],
+    "overstride_estimated": [
+        ("Your foot landed further ahead of your hips than most reference runners, at 0.36 leg lengths.", ["reach"]),
+        ("Your foot landed 0.36 leg lengths ahead of your hips, above the 95th percentile.", ["reach"]),
+        ("Your shin angle was within the usual range, at -1 degree.", ["shin"]),
+        ("Your shin angle did not stand out, at around the 25th percentile.", ["shin"]),
+        ("Your foot position stood out, but your shin angle did not.", ["reach", "shin"]),
+        ("Only your foot position stood out; your shin angle was within the usual range.", ["reach", "shin"]),
+        ("Because only one of the two signs stood out, overstriding is possible rather than likely.", ["verdict"]),
+        pytest.param("Overstriding is possible, though not certain.", ["verdict"], marks=STRICT_CERTAIN),
+        ("You may be overstriding, but it is not clear-cut.", ["verdict"]),
+        ("Your foot landed further ahead than most runners, while your shin angle wasn't unusual.", ["reach", "shin"]),
+        ("Your shin angle was not unusual, but your foot landed further ahead than most runners.", ["reach", "shin"]),
+        ("Your foot landed noticeably further ahead than most runners, but not your shin.", ["reach", "shin"]),
+        ("Your foot landing was unusual, not typical.", ["reach"]),
+        ("Your foot landed well ahead of your hips, higher than at least 90% of reference runners.", ["reach"]),
+        ("Your foot landed further ahead than 95 percent of reference runners.", ["reach"]),
+        ("Your step rate of 170 steps per minute is context, not a fault.", ["step_rate"]),
+        ("Overstriding might be present, given that your foot landed further ahead than most.", ["verdict", "reach"]),
+    ],
+    "overstride_entered": [
+        ("Both signs stand out, so overstriding is likely.", ["verdict", "reach", "shin"]),
+        ("Your foot landed further ahead of your hips and your shin was more extended than most runners.",
+         ["reach", "shin"]),
+        ("You are probably overstriding, since both signs stood out.", ["verdict"]),
+        pytest.param("Overstriding is likely, though not certain, in this clip.", ["verdict"], marks=STRICT_CERTAIN),
+        pytest.param("Neither your foot position nor your shin angle was within the usual range.", ["reach", "shin"],
+                     marks=pytest.mark.xfail(strict=True, reason="cycle 3 finding 4")),
+        ("Your foot landed 0.43 leg lengths ahead of your hips, which is not typical for runners at this speed.",
+         ["reach"]),
+        ("Your shin was at 9 degrees, not within the usual range.", ["shin"]),
+        ("Your knee was straighter at landing than most reference runners, at 1 degree.", ["knee"]),
+        ("Confidence in this result is high for a single clip.", ["confidence"]),
+    ],
+    "front_view": [
+        ("This clip could not be judged for overstriding because it was not filmed from the side.",
+         ["verdict", "refused.1"]),
+        pytest.param("Overstriding can only be judged from the side, and this clip looks like a front or rear view.",
+                     ["refused.1"], marks=pytest.mark.xfail(strict=True, reason="documented strictness: a mention of "
+                                                            "overstriding on a refused clip must sit inside a "
+                                                            "could-not-be-judged statement (an owner decision)")),
+        ("It looks like it was filmed from behind or in front, so it could not be judged.", ["observation", "verdict"]),
+        ("A side-view clip of the same run would work.", ["observation"]),
+        pytest.param("No judgement about overstriding was made from this clip.", ["interpretation"],
+                     marks=pytest.mark.xfail(strict=True, reason="documented strictness: names the verdict without "
+                                                                 "citing verdict")),
+    ],
+}
+HEADLINE = {"likely": "Overstriding is likely in this clip.", "possible": "Overstriding is possible in this clip.",
+            "not_detected": "No overstriding was detected in this clip.",
+            "inconclusive": "This clip could not be judged for overstriding."}
+
+
+def _in_context(f, rule, text, facts):
+    sents = [(HEADLINE[f["verdict"]["level"]], ["verdict"]), (text, list(facts))]
+    lv = (f["advice"].get("confidence") or {}).get("level")
+    if lv:
+        sents.append((f"Confidence in this result is {lv}.", ["confidence"]))
+    return _reply(*sents, f=f, rule=rule)
+
+
+@pytest.mark.parametrize("scenario, text, facts", [
+    pytest.param(sc, *p.values, marks=p.marks) if hasattr(p, "values") else (sc, *p)
+    for sc, ps in FAITHFUL.items() for p in ps])
+def test_faithful_paraphrases_pass(scenario, text, facts, rule):
+    f = findings_for(scenario)
+    assert fb.trace(_in_context(f, rule, text, facts), f, rule) == []
