@@ -655,6 +655,42 @@ def test_a_low_or_outside_sign_described_the_right_way_passes(scenario, text, fa
     assert fb.trace(_in_context(f, rule, text, facts), f, rule) == []
 
 
+# The sign a direction phrase is about is still checked when the clause counts the signs or names another
+# measurement (cycle 5, finding 7): the foot stands out on the estimated clip, the shin does not.
+WRONG_SIGN = [
+    ("overstride_estimated", "Only one of the two signs stands out: your shin.", ["verdict", "shin"]),
+    ("overstride_estimated", "Only one of the two signs stands out: your shin angle just after landing.",
+     ["verdict", "shin"]),
+    ("overstride_estimated", "Only one sign stands out, and it is your shin.", ["verdict", "shin"]),
+    ("overstride_estimated", "Only one of the two signs stands out.", ["verdict", "shin"]),
+    ("overstride_entered", "Your leg angle just after landing was within the usual range, as was your knee bend.",
+     ["shin", "knee"]),
+    ("overstride_entered", "At your step rate, your landing distance was within the usual range.", ["reach", "step_rate"]),
+    ("overstride_entered", "Your landing position, like your step rate, was within the usual range.",
+     ["reach", "step_rate"]),
+]
+
+
+@pytest.mark.parametrize("scenario, text, facts", WRONG_SIGN)
+def test_the_sign_a_count_or_another_measurement_sits_beside_is_still_checked(scenario, text, facts, rule):
+    f = findings_for(scenario)
+    errs = fb.trace(_in_context(f, rule, text, facts), f, rule)
+    assert any("sign stands out, but" in e or "sign is usual, but" in e for e in errs), errs
+
+
+@pytest.mark.parametrize("scenario, text, facts", [
+    ("overstride_estimated", "Only one of the two signs stands out: your foot.", ["verdict", "reach"]),
+    ("overstride_estimated", "Only one sign stands out, and it is your foot.", ["verdict", "reach"]),
+    ("overstride_estimated", "Only one of the two signs stands out.", ["verdict", "reach"]),
+    ("overstride_entered", "Your step rate was within the usual range for runners at this speed.",
+     ["reach", "step_rate"]),
+    ("overstride_entered", "Both signs stand out: your foot position and your shin angle.", ["verdict", "reach", "shin"]),
+])
+def test_the_right_sign_beside_a_count_or_another_measurement_passes(scenario, text, facts, rule):
+    f = findings_for(scenario)
+    assert fb.trace(_in_context(f, rule, text, facts), f, rule) == []
+
+
 def test_auto_trace_credits_a_shared_number_to_the_fact_that_holds_the_sentence(rule):
     f = build_findings(make_runner(gait="treadmill", reach_ic=0.3, fps=30.0)[0], 4.0, 175.0)[0]
     sent = fb._sentences(fb.fact_table(f, rule)["shin"]["about"])[1]

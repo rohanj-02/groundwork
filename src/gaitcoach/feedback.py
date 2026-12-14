@@ -1258,8 +1258,16 @@ _DIRECTION_RX = ([(re.compile(r"\b" + r"\s+".join(map(re.escape, p.split())) + r
                  + [(RAISED, "raised"), (LOW, "low"), (USUAL, "usual")])
 # a negation flips a claim: "not typical" is raised, "did not stand out" usual, "not lower than most" not low
 _FLIP = {"raised": "usual", "usual": "raised", "low": "not_low"}
-# A clause about another measurement ("your step rate was lower than most") is not read as a sign's direction.
-OTHER_SUBJECT = re.compile(r"\b(?:knees?|step\s+rate|cadence|strides?|step\s+length)\b", re.I)
+# A direction phrase whose own subject is another measurement ("your step rate was lower than most", "your knee bend
+# at landing was within the usual range") is not read as a sign's direction. Only the subject right before the
+# phrase counts: "your landing distance, like your step rate, was usual" is still about the foot.
+_OTHER_BEFORE = re.compile(r"\b(?:knees?|step\s+rate|cadence|strides?|step\s+length)(?:\s+(?:bend|angle|flexion|length))?"
+                           r"(?:\s+at\s+landing)?(?:\s*\([^()]{0,40}\))?\s+(?:(?:was|were|is|are|has|had|been|also|"
+                           r"clearly|still|already|somewhat|much|well|slightly|just|even|quite)\s+){1,4}$", re.I)
+# A short apposition that names the sign a previous clause spoke of: "only one sign stands out: your shin", "..., and
+# it is your shin". It takes that clause's claim.
+_APPOSITION = re.compile(r"^\s*(?:(?:and\s+)?(?:it|that|this|which)\s+(?:is|was|being)\s+)?(?:your|the)\s+"
+                         r"(?:[\w']+\s*){1,6}[.!?]?\s*$")
 # a negation that governs the direction phrase right after it: "not typical", "did not stand out", "nothing like a usual"
 _DIR_NEG = re.compile(r"(?:\b(?:not|no|nothing|never|hardly|neither|nor|without|fail(?:s|ed|ing)?\s+to)|n't)\s+"
                       r"(?:[\w']+\s+){0,2}$", re.I)
@@ -1342,12 +1350,14 @@ def _direction_errors(text: str, status: dict[str, str], cited: list[str] = (), 
     """Does the text describe each sign the way the engine computed it?
 
     Each direction phrase claims "raised", "usual" or "low" (_direction_claims); a negation that governs it ("not
-    typical", "did not stand out", "not lower than most") flips the claim. The claims hold for every sign the clause
-    names, or, with none named, for the signs the sentence cites (`cited`), unless the clause is about another
-    measurement (OTHER_SUBJECT). A clause whose subject is a count of signs ("both signs stand out", "only one of the
-    two signs stands out") is checked as a count against the clip instead. A negation in the clause that governs
-    neither a direction phrase nor the verdict leaves the direction unclear ("It is not true that your foot landed
-    within the usual range"), and that is rejected too."""
+    typical", "did not stand out", "not lower than most", "none of your measurements stand out") flips the claim. The
+    claims hold for every sign the clause names, or, with none named, for the signs the sentence cites (`cited`). A
+    phrase whose own subject is another measurement ("your step rate was lower than most") is not about a sign. A
+    clause whose subject is a count of signs ("both signs stand out", "only one of the two signs stands out") is
+    checked as a count against the clip; a count of one, citing one sign, checks that sign too. A short apposition
+    ("...: your shin", "..., and it is your shin") takes the previous clause's claim. A negation in the clause that
+    governs neither a direction phrase nor the verdict leaves the direction unclear ("It is not true that your foot
+    landed within the usual range"), and that is rejected too."""
     errs = []
     n_signs = len(status)
     out_lo = sum(st == "unusual" for st in status.values())          # signs that stand out
@@ -1356,16 +1366,21 @@ def _direction_errors(text: str, status: dict[str, str], cited: list[str] = (), 
         # the engine's quoted hypotheticals ('the signs would read "not detected" at the fast end') claim nothing
         hyp = _mask(sent, _hypotheticals(sent, readings))
         sent = "".join(" " if hyp[i] else ch for i, ch in enumerate(sent))
+        prev = []
         for c in _clauses(sent):
             q = _SIGN_COUNT.search(c) if status else None
             named = [sid for sid, rx in SIGN_WORDS.items() if rx.search(c) and sid in status]
             both = None if named or q or not status else _SIGNS.search(c)            # "the signs stand out"
-            other = not named and OTHER_SUBJECT.search(c)
-            signs = named or (list(status) if both else [] if q or other else [sid for sid in cited if sid in status])
+            cited_signs = [sid for sid in cited if sid in status]
+            signs = named or (list(status) if both else [] if q else cited_signs)
             claims, governing = [], [q.span()] if q else []   # (claim after negation, phrase's own word, negated by q)
+            if named and not q and prev and _APPOSITION.match(c) and not _direction_claims(c):
+                claims = [(cl, cl, False) for cl in prev]    # "...: your shin" takes the previous clause's claim
             for word, a, _ in _direction_claims(c, count=(q or both).span() if q or both else None):
                 lo = max(0, a - _DIR_WINDOW)                   # a bounded look back keeps this linear
                 before = c[lo:a]
+                if _OTHER_BEFORE.search(before):               # its subject is the knee, the step rate or the stride
+                    continue
                 affirm = _AFFIRM.search(before)
                 subj = None if affirm else _DIR_NEG_SUBJECT.search(before)
                 neg = None if affirm else (_NEITHER_NOR.search(before) or _DIR_NEG.search(before) or subj)
@@ -1376,6 +1391,9 @@ def _direction_errors(text: str, status: dict[str, str], cited: list[str] = (), 
                     signs = list(status)                       # "none of the signs / of it stands out": both
                 by_q = bool(neg and q and q.start() <= lo + neg.start() < q.end())
                 claims.append((_FLIP[word] if neg else word, word, by_q))
+            # what an apposition after this clause names takes: the claim, or for a count of none, its opposite
+            prev = ([] if named else [cl for cl, _, _ in claims] if not q else
+                    ["raised" if _COUNT_OF[re.sub(r"\s+", " ", q.group(1))] else "usual"])
             if not claims or not (signs or q):
                 continue
             governed = _mask(c, governing + [m.span() for m in NEG_GOVERNS.finditer(c)])
@@ -1397,6 +1415,10 @@ def _direction_errors(text: str, status: dict[str, str], cited: list[str] = (), 
                     if not out_lo <= said_out <= out_hi:
                         errs.append(f"summary says {said_out} of the {n_signs} signs stand out (the engine found "
                                     f"{out_lo})")
+                    # "only one sign stands out", citing one sign: that one
+                    if k == 1 and word == "raised" and not named and len(cited_signs) == 1 \
+                            and status[cited_signs[0]] in ("usual", "low"):
+                        errs.append(f"summary says the {cited_signs[0]} sign stands out, but it does not")
             said = {cl for cl, _, _ in claims}
             for sid in signs:
                 if "raised" in said and status[sid] in ("usual", "low"):
