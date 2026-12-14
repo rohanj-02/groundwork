@@ -156,9 +156,12 @@ Command: `uv run python scripts/eval_llm_trace.py --models llama3.1:8b qwen3:8b 
 with Ollama on this Mac. It runs five clips covering every verdict level, four runs each, and up to two replies per
 run before the template is used.
 
-This run predates the fixes from the first review (leading-dot decimals, plain assertions on not-detected and
-refused clips, percentile mirrors, strict units, non-string cue ids). Those make the checker stricter, so the
-share of replies shown may now be lower. It has not been re-run.
+This run predates the fixes from two rounds of review:
+- first round: leading-dot decimals, plain assertions on not-detected and refused clips, percentile mirrors, strict
+  units, non-string cue ids;
+- second round: spelling normalisation, governed negation, "half", the sign-direction check, units before numbers.
+
+Those make the checker stricter, so the share of replies shown may now be lower. It has not been re-run.
 
 | model | clip (verdict) | runs | shown on 1st try | shown after retry | template used |
 |---|---|---|---|---|---|

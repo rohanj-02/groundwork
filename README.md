@@ -205,7 +205,8 @@ As recorded in [PROGRESS.md](PROGRESS.md) and [docs/validation/](docs/validation
   percentile.
 - **LLM wording:** with the traced checker, local llama3.1:8b wording was shown in 12 of 20 runs and qwen3:8b in 6 of 20,
   over five clips; the rest fell back to the template ([llm_checker.md](docs/llm_checker.md)). The earlier,
-  looser validator accepted 9 of 10 and 8 of 10 replies in a partial run.
+  looser validator accepted 9 of 10 and 8 of 10 replies in a partial run. These runs were measured before two rounds
+  of review made the checker stricter, so the share shown may now be lower; they have not been re-run.
 - **Tests:** synthetic runners with known answers, invariants (for example, more reach never lowers the verdict), golden
   numbers for the four real clips, mocked-LLM and web tests. See [tests/README.md](tests/README.md).
 
@@ -248,7 +249,7 @@ src/gaitcoach/   pose.py (MediaPipe), side.py (landings and measures), quality.p
 frontend/        React + three.js front end (Vite); src/*.test.js are its unit tests
 scripts/         build and validate the reference tables; validate_stride.py, bench_pose.py, eval_llm_trace.py,
                  eval_advice.py (advice harness), demo.py
-tests/           ~1,350 tests; synth.py makes synthetic runners with known truth
+tests/           about 1,500 tests; synth.py makes synthetic runners with known truth
 docs/            datasets, validation results, advice audit
 PLAN.md          research survey and design; PROGRESS.md: decisions, findings, next steps
 ```
