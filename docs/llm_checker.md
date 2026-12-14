@@ -102,7 +102,11 @@ sees. The engine's own text is ASCII.
    - a negation in the clause that governs neither a direction phrase nor the verdict leaves the direction unclear
      ("It is not true that your foot landed within the usual range"), and the sentence is rejected.
 9. The confidence level is stated as computed, is not overstated, and a low confidence is acknowledged.
-10. The text is at most 700 characters.
+10. The text is at most 700 characters, in at most 12 sentences, each citing at most 12 facts, with at most 8 cue
+    ids. These limits are checked first, before any other rule, so checking time stays small whatever a model sends;
+    every check after them is linear in the length of the text. The model is also asked for at most 1,024 tokens
+    (`max_tokens`, or `num_predict` for Ollama), and at most 4,000 characters of a rejected reply are sent back to it
+    with the reasons.
 
 ## What this guarantees
 

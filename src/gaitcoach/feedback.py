@@ -28,6 +28,9 @@ DEFAULT_HEIGHT_CM = 172.0
 FILMING = {"min_fps": quality.MIN_FPS, "good_fps": 60, "min_seconds": 10}
 STEADY_LANDINGS = 16          # below this a median over landings is noticeably less steady
 SUMMARY_MAX_CHARS = 700
+# A reply larger than this is rejected before any check runs, so checking time stays small whatever a model sends.
+MAX_SENTENCES, MAX_FACTS_PER_SENTENCE, MAX_CUE_IDS = 12, 12, 8
+MAX_REPLY_ECHO = 4000         # at most this much of a rejected reply is sent back to the model with the reasons
 
 # ---------------------------------------------------------------- formatting
 
@@ -934,6 +937,15 @@ USUAL = re.compile(r"\b(?:usual|typical|normal|within)\b", re.I)
 # a negation that governs the direction phrase right after it: "not typical", "did not stand out", "nothing like a usual"
 _DIR_NEG = re.compile(r"(?:\b(?:not|no|nothing|never|hardly|neither|nor|without)|n't)\s+(?:[\w']+\s+){0,2}$", re.I)
 SIGN_OF_FACT = {"reach": "reach_ic", "shin": "tibia_lr"}
+_DIR_WINDOW = 80
+
+
+def _mask(text: str, spans: list[tuple[int, int]]) -> bytearray:
+    """1 where some span covers the character. Linear in the text and the total span length."""
+    out = bytearray(len(text))
+    for a, b in spans:
+        out[a:b] = b"\x01" * (b - a)
+    return out
 
 
 def _sign_statuses(findings: dict) -> dict[str, str]:
@@ -958,17 +970,16 @@ def _direction_errors(text: str, status: dict[str, str], cited: list[str] = ()) 
             claims, governing = set(), []
             for rx, word in ((RAISED, "raised"), (USUAL, "usual")):
                 for m in rx.finditer(c):
-                    neg = _DIR_NEG.search(c[:m.start()])
+                    lo = max(0, m.start() - _DIR_WINDOW)       # a bounded look back keeps this linear
+                    neg = _DIR_NEG.search(c[lo:m.start()])
                     if neg:
-                        governing.append((neg.start(), m.start()))
+                        governing.append((lo + neg.start(), m.start()))
                     claims.add(word if not neg else {"raised": "usual", "usual": "raised"}[word])
             if not claims or not signs:
                 continue
-            verdict_neg = [m.span() for m in NEG_GOVERNS.finditer(c)]
-            for m in NEGATION.finditer(c):
-                if not any(m.start() < b and m.end() > a for a, b in governing + verdict_neg):
-                    errs += [f"summary does not say clearly which way the {sid} sign goes" for sid in signs]
-                    break
+            governed = _mask(c, governing + [m.span() for m in NEG_GOVERNS.finditer(c)])
+            if any(not any(governed[m.start():m.end()]) for m in NEGATION.finditer(c)):
+                errs += [f"summary does not say clearly which way the {sid} sign goes" for sid in signs]
             for sid in signs:
                 if "raised" in claims and status[sid] in ("usual", "low"):
                     errs.append(f"summary says the {sid} sign stands out, but it does not")
@@ -996,9 +1007,11 @@ def validate(reply: dict, findings: dict, rule: dict) -> list[str]:
         return ["no summary"]
     if not isinstance(cue_ids, list):
         return ["cue_ids is not a list"]
+    if len(summary) > SUMMARY_MAX_CHARS:                   # before any other work: the template is used anyway
+        return ["summary too long"]
+    if len(cue_ids) > MAX_CUE_IDS:
+        return [f"too many cue ids (more than {MAX_CUE_IDS})"]
     errs = []
-    if len(summary) > SUMMARY_MAX_CHARS:
-        errs.append("summary too long")
     for ch in _unreadable(summary):
         errs.append(f"uses characters the checker cannot read: {ch}")
     summary = _normalise(summary)
@@ -1052,9 +1065,9 @@ def validate(reply: dict, findings: dict, rule: dict) -> list[str]:
             # Nothing was found (or judged). Every mention of overstriding must sit inside a statement that says so
             # (or that says what the check covers), and nothing else in the sentence may claim or hedge it.
             governs = CANT_JUDGE_GOVERNS if level == "inconclusive" else NEG_GOVERNS
-            spans = [m.span() for rx in (governs, SCOPE) for m in rx.finditer(s)]
-            loose = any(not any(a <= m.start() < b for a, b in spans) for m in re.finditer("overstrid", s))
-            rest = "".join(" " if any(a <= i < b for a, b in spans) else ch for i, ch in enumerate(s))
+            covered = _mask(s, [m.span() for rx in (governs, SCOPE) for m in rx.finditer(s)])
+            loose = any(not covered[m.start()] for m in re.finditer("overstrid", s))
+            rest = "".join(" " if covered[i] else ch for i, ch in enumerate(s))
             if loose or CLAIM_LEFT.search(rest) or REVERSAL.search(s) or (level == "inconclusive" and ASSERTS.search(s)):
                 errs.append("summary judges overstriding on a clip that could not be judged" if level == "inconclusive"
                             else "summary contradicts the verdict (implies overstriding)")
@@ -1247,6 +1260,17 @@ def trace(reply, findings: dict, rule: dict) -> list[str]:
     sents = reply.get("sentences")
     if not isinstance(sents, list) or not sents:
         return ["reply has no sentences list"]
+    # size first, before any other work: a reply out of proportion is rejected at once
+    if len(sents) > MAX_SENTENCES:
+        return [f"too many sentences (more than {MAX_SENTENCES})"]
+    if any(isinstance(s, dict) and isinstance(s.get("facts"), list) and len(s["facts"]) > MAX_FACTS_PER_SENTENCE
+           for s in sents):
+        return [f"a sentence cites too many facts (more than {MAX_FACTS_PER_SENTENCE})"]
+    if isinstance(reply.get("cue_ids"), list) and len(reply["cue_ids"]) > MAX_CUE_IDS:
+        return [f"too many cue ids (more than {MAX_CUE_IDS})"]
+    if sum(len(s["text"]) + 1 for s in sents if isinstance(s, dict) and isinstance(s.get("text"), str)) \
+            > SUMMARY_MAX_CHARS + 1:
+        return ["summary too long"]
     facts = fact_table({**findings, "advice": findings.get("advice") or advice(findings, rule)}, rule)
     status = _sign_statuses(findings)
     errs, texts = [], []
@@ -1350,7 +1374,7 @@ def llm_feedback(findings: dict, rule: dict, cfg, timeout: float = 120.0) -> dic
             return {"summary": " ".join(x["text"] for x in sents), "cue_ids": reply["cue_ids"], "trace": sents,
                     "source": cfg.label, "rejected": rejected}
         rejected.append(errs)
-        messages += [{"role": "assistant", "content": content},
+        messages += [{"role": "assistant", "content": content[:MAX_REPLY_ECHO]},
                      {"role": "user", "content": "That reply was rejected for: " + "; ".join(errs) +
                       ". Rewrite it using only the facts given. JSON only."}]
     fallback["rejected"] = rejected

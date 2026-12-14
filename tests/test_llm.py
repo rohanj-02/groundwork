@@ -109,6 +109,7 @@ def test_ollama_request(wire):
     assert c["url"] == "http://127.0.0.1:11434/api/chat" and c["timeout"] == 5
     assert c["json"]["model"] == "llama3.1:8b" and c["json"]["format"] == "json" and c["json"]["stream"] is False
     assert c["json"]["messages"] == MSGS[1:2]
+    assert c["json"]["options"]["num_predict"] == llm.MAX_TOKENS          # a runaway reply is cut off at the source
     assert "Authorization" not in c["headers"] and "x-api-key" not in c["headers"]
 
 
@@ -121,6 +122,7 @@ def test_openai_compatible_request(wire):
     assert c["headers"]["Authorization"] == f"Bearer {KEY}"
     assert c["json"]["model"] == "some-model" and c["json"]["messages"] == MSGS
     assert c["json"]["response_format"] == {"type": "json_object"}
+    assert c["json"]["max_tokens"] == llm.MAX_TOKENS
 
 
 def test_anthropic_request(wire):
@@ -251,3 +253,12 @@ def test_hosted_transport_errors_keep_only_their_type_and_status(wire, judged, r
     assert fb.llm_feedback(judged, rule, cfg)["rejected"][0][0].startswith("ValueError: ")
     f, _ = build_findings(make_runner(gait="treadmill", reach_ic=0.35)[0], speed_ms=3.0, llm_model=cfg)
     assert KEY[:12] not in json.dumps(f)
+
+
+def test_a_huge_rejected_reply_is_not_sent_back_whole(wire, judged, rule):
+    huge = json.dumps({"sentences": [{"text": "x" * 50000, "facts": ["verdict"]}], "cue_ids": []})
+    w = wire(_openai(huge), _openai(huge))
+    out = fb.llm_feedback(judged, rule, LLMConfig("openai", "some-model", "https://llm.example/v1", KEY))
+    assert out["source"] == "template" and out["rejected"] == [["summary too long"], ["summary too long"]]
+    echoed = [m["content"] for m in w.calls[1]["json"]["messages"] if m["role"] == "assistant"]
+    assert echoed and all(len(c) <= fb.MAX_REPLY_ECHO for c in echoed)

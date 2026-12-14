@@ -129,10 +129,10 @@ def chat(cfg: LLMConfig, messages: list[dict], timeout: float = 120.0) -> str:
     if cfg.provider == "ollama":
         url, headers = f"{cfg.base_url}/api/chat", {}
         body = {"model": cfg.model, "messages": messages, "stream": False, "format": "json",
-                "options": {"temperature": TEMPERATURE}}
+                "options": {"temperature": TEMPERATURE, "num_predict": MAX_TOKENS}}
     elif cfg.provider == "openai":
         url, headers = f"{cfg.base_url}/chat/completions", {"Authorization": f"Bearer {cfg.api_key}"}
-        body = {"model": cfg.model, "messages": messages, "temperature": TEMPERATURE,
+        body = {"model": cfg.model, "messages": messages, "temperature": TEMPERATURE, "max_tokens": MAX_TOKENS,
                 "response_format": {"type": "json_object"}}
     elif cfg.provider == "anthropic":
         url = f"{cfg.base_url}/v1/messages"

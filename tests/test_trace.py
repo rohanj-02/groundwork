@@ -779,3 +779,41 @@ def test_a_lone_surrogate_from_a_model_falls_back_to_the_template(monkeypatch, r
     monkeypatch.setattr(llm, "chat", lambda cfg, messages, timeout=120.0: content)
     out = fb.llm_feedback(f, rule, llm.LLMConfig("ollama", "m", "http://127.0.0.1:11434"))
     assert out["source"] == "template" and any("cannot read" in e for errs in out["rejected"] for e in errs)
+
+
+# ---------------------------------------------------------------- bounded and linear (cycle 3, finding 9)
+
+def _timed(fn, *a):
+    import time
+    t0 = time.perf_counter()
+    out = fn(*a)
+    return out, time.perf_counter() - t0
+
+
+def test_an_overlong_reply_is_rejected_before_any_check_runs(rule):
+    f = findings_for("clean")
+    text = ("not usual, " * 12000)[:128000]
+    errs, secs = _timed(fb.trace, {"sentences": [{"text": text, "facts": ["verdict", "reach"]}],
+                                   "cue_ids": fb.available_cue_ids(f, rule)[:1]}, f, rule)
+    assert errs == ["summary too long"] and secs < 0.5, (errs[:3], secs)
+    errs, secs = _timed(fb.validate, {"summary": text, "cue_ids": []}, f, rule)
+    assert errs == ["summary too long"] and secs < 0.5
+
+
+@pytest.mark.parametrize("reply, why", [
+    ({"sentences": [{"text": "Neither sign stands out.", "facts": ["verdict"]}] * 40, "cue_ids": []}, "sentences"),
+    ({"sentences": [{"text": "Neither sign stands out.", "facts": ["verdict"] * 500}], "cue_ids": []}, "facts"),
+    ({"sentences": [{"text": "Neither sign stands out.", "facts": ["verdict"]}], "cue_ids": ["x"] * 500}, "cue ids"),
+])
+def test_a_reply_out_of_proportion_is_rejected_at_once(reply, why, rule):
+    f = findings_for("clean")
+    errs = fb.trace(reply, f, rule)
+    assert any("too many" in e and why in e for e in errs), errs
+
+
+def test_the_direction_check_is_linear_in_text_length():
+    f = findings_for("clean")
+    status = fb._sign_statuses(f)
+    small, t_small = _timed(fb._direction_errors, "not usual, " * 3000, status, ["reach_ic"])
+    big, t_big = _timed(fb._direction_errors, "not usual, " * 6000, status, ["reach_ic"])
+    assert t_big < 1.0 and t_big < 4 * t_small + 0.05, (t_small, t_big)
