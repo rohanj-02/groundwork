@@ -127,6 +127,10 @@ Command: `uv run python scripts/eval_llm_trace.py --models llama3.1:8b qwen3:8b 
 with Ollama on this Mac. It runs five clips covering every verdict level, four runs each, and up to two replies per
 run before the template is used.
 
+This run predates the fixes from the first review (leading-dot decimals, plain assertions on not-detected and
+refused clips, percentile mirrors, strict units, non-string cue ids). Those make the checker stricter, so the
+share of replies shown may now be lower. It has not been re-run.
+
 | model | clip (verdict) | runs | shown on 1st try | shown after retry | template used |
 |---|---|---|---|---|---|
 | llama3.1:8b | likely (synthetic) (likely) | 4 | 2 | 1 | 1 |
