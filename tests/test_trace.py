@@ -960,6 +960,9 @@ VERDICT_EVERYWHERE = [
         ("Neither sign suggests overstriding.", ["verdict"]),
     ]],
     ("overstride_entered", "The verdict here: possible.", ["verdict"]),
+    ("overstride_entered", "No judgement about overstriding was made from this clip.", ["verdict"]),
+    ("overstride_estimated", "No verdict could be reached for this clip.", ["verdict"]),
+    ("overstride_estimated", "The pattern is present in this clip.", ["verdict"]),
     # a claim that refers back to the verdict without the word "overstriding" (cycle 4, finding 3)
     ("clean", "Signs of it were found in this clip.", ["verdict"]),
     ("clean", "There are signs of it in this clip.", ["verdict"]),
@@ -1019,6 +1022,9 @@ def test_verdict_wording_is_checked_in_every_sentence(scenario, text, facts, rul
     ("overstride_estimated", "Result: possible.", ["verdict"]),
     ("overstride_estimated", "Your foot landing may show it.", ["verdict", "reach"]),
     ("overstride_estimated", "The signs suggest it is possible.", ["verdict"]),
+    ("overstride_estimated", "Only your foot position clearly stood out.", ["verdict", "reach"]),
+    ("overstride_entered", "Beyond the two signs, this check makes no assessment of the rest of your running form.", ["verdict"]),
+    ("overstride_entered", "There are signs of it in this clip.", ["verdict"]),
 ])
 def test_a_verdict_stated_as_computed_passes(scenario, text, facts, rule):
     f = findings_for(scenario)

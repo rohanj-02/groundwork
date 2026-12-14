@@ -983,7 +983,9 @@ PRONOUN_CLAIM = re.compile(r"\b" + _CLAIM_VERB + r"\s+(?:that\s+)?(?:it|this|the
 # On a judged clip, a statement that it was not judged: "this clip could not be judged", "the result is inconclusive"
 NOT_JUDGED = re.compile(r"\b(?:could\s+not|couldn't|cannot|can't|was\s+not|wasn't|(?:was\s+|is\s+)?not\s+possible\s+to|"
                         r"unable\s+to|not\s+able\s+to)\s+(?:be\s+)?(?:judged?|assess(?:ed)?|determined?)\b"
-                        r"|\bno\s+(?:judge?ment|verdict|assessment)\b|\binconclusive\b|\bnot\s+judged\b", re.I)
+                        r"|\bno\s+(?:judge?ment|verdict|assessment|call)\s+(?:(?:about|on|of|for)\s+(?:overstrid\w*|"
+                        r"it\b|this\s+clip|the\s+clip)|(?:was|could\s+be)\s+(?:made|reached|given))"
+                        r"|\binconclusive\b|\bnot\s+judged\b", re.I)
 REVERSAL = re.compile(r"(?:\bnot|n't|\bnever)\s+(?:true|the\s+case|correct|accurate|right)\b|\buntrue\b|\bfalse\b",
                       re.I)
 
@@ -1102,7 +1104,7 @@ def _verdict_errors(text: str, level: str, about: bool = False) -> list[str]:
                 errs.append("summary drops the hedge; the verdict is only possible")
     return errs
 # a sentence citing the verdict that asserts something of it: "the signs clearly show it", "it is clearly there"
-_ASSERTED = re.compile(r"\b(?:" + _CLAIM_VERB[3:-1] + r"|found|detected|present|evident|visible|clearly|there)\b")
+_ASSERTED = re.compile(r"\b(?:" + _CLAIM_VERB[3:-1] + r"|found|detected|present|evident|visible)\b")
 # what the check covers, not what it found: "this check covers overstriding only"
 SCOPE = re.compile(r"\b(?:check|analysis)\s+(?:only\s+(?:covers|looks\s+(?:at|for)|checks\s+for)\s+overstrid\w*|"
                    r"(?:covers|looks\s+(?:at|for)|checks\s+for|is\s+about)\s+overstrid\w*\s+only)\b", re.I)
