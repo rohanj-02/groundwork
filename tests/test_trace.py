@@ -962,3 +962,31 @@ def test_an_emphatic_negation_affirms_the_direction(scenario, text, facts, rule)
 def test_a_negation_read_the_right_way_round_passes(scenario, text, facts, rule):
     f = findings_for(scenario)
     assert fb.trace(_in_context(f, rule, text, facts), f, rule) == []
+
+
+# ---------------------------------------------------------------- a unit joined by a hyphen (cycle 3, finding 5)
+
+@pytest.mark.parametrize("text, expected", [
+    ("a 25-degree shin angle", [("25", "degrees")]),
+    ("a 2.5-metre stride", [("2.5", "m")]),
+    ("a 27-cm reach", [("27", "cm")]),
+    ("a 90-percent share", [("90", "percent")]),
+    ("a 25-millisecond delay", [("25", "ms")]),
+    ("a 10-km/h pace", [("10", "kmh")]),
+    ("a 0.36-leg-length reach", [("0.36", "ll")]),
+    ("a twenty-five-degree angle", [("25", "degrees")]),
+    ("5-10 degrees", [("5", "degrees"), ("10", "degrees")]),            # a range is still a range
+])
+def test_a_unit_joined_by_a_hyphen_is_read(text, expected):
+    assert fb._numbers_with_units(text) == expected
+
+
+@pytest.mark.parametrize("text, facts", [
+    ("Your shin was at a 25-degree angle just after landing.", ["shin"]),
+    ("Your stride length was a {ll:.2f}-metre stride.", ["stride"]),      # a leg-length value given as metres
+    ("Your foot landed a 27-cm distance ahead of your hips.", ["reach"]),
+])
+def test_a_hyphen_joined_number_is_checked_in_its_unit(text, facts, possible, rule):
+    text = text.format(ll=possible["summary"]["stride"]["stride_ll"])
+    errs = fb.trace(_reply(*BASE, (text, facts), f=possible, rule=rule), possible, rule)
+    assert any("number not in the facts it cites" in e for e in errs), errs

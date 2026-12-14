@@ -680,12 +680,18 @@ _PRE_UNIT = [
 _NUM = re.compile(r"(?<![\w.])(\d*\.\d+|\d+(?:\.\d+)?)")
 
 
+def _number_text(text: str) -> str:
+    """Text as the number reader sees it: number words as digits, and a hyphen joining a number to its unit read as
+    a space ("a 25-degree angle", "a 2.46-metre stride"). A range between two numbers ("5-10") is left alone."""
+    return re.sub(r"(?<=\d)-(?=[A-Za-z])", " ", _words_to_digits(text))
+
+
 def _unread_numbers(text: str) -> list[str]:
     """Words holding a digit that _numbers_with_units does not read, such as "hips.62" or "v2", or a numeric
     character that is not a digit ("½", "²", "Ⅻ").
 
     A reply may not carry a number the checker cannot check, so these are rejected rather than skipped."""
-    text = _words_to_digits(text)
+    text = _number_text(text)
     read: set[int] = set()
     for m in _NUM.finditer(text):
         read.update(range(m.start(1), m.end(1)))
@@ -700,7 +706,7 @@ def _unread_numbers(text: str) -> list[str]:
 def _numbers_with_units(text: str) -> list[tuple[str, str | None]]:
     """[(number as written, unit or None)]. The unit is read after the number ("5 percent"), or, if none follows,
     right before it ("a percentile of 5"). A range shares a unit: "5 to 10 percent", "a percentile of 5 to 10"."""
-    text = _words_to_digits(text)
+    text = _number_text(text)
     found = []
     for m in _NUM.finditer(text):
         after = text[m.end():m.end() + 40]
