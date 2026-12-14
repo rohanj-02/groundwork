@@ -963,6 +963,13 @@ VERDICT_EVERYWHERE = [
     ("overstride_entered", "No judgement about overstriding was made from this clip.", ["verdict"]),
     ("overstride_estimated", "No verdict could be reached for this clip.", ["verdict"]),
     ("overstride_estimated", "The pattern is present in this clip.", ["verdict"]),
+    ("overstride_entered", "It did not show up in this clip.", ["verdict"]),
+    ("overstride_entered", "It was not there in this clip.", ["verdict"]),
+    ("overstride_estimated", "Signs of it were absent in this clip.", ["verdict"]),
+    ("clean", "Your foot landing is consistent with it.", ["verdict", "reach"]),
+    ("clean", "Your foot landing fits the pattern.", ["verdict", "reach"]),
+    ("front_view", "Your running is consistent with it.", ["verdict"]),
+    ("overstride_estimated", "Your foot landing is consistent with it.", ["verdict", "reach"]),
     # a claim that refers back to the verdict without the word "overstriding" (cycle 4, finding 3)
     ("clean", "Signs of it were found in this clip.", ["verdict"]),
     ("clean", "There are signs of it in this clip.", ["verdict"]),
@@ -1023,6 +1030,9 @@ def test_verdict_wording_is_checked_in_every_sentence(scenario, text, facts, rul
     ("overstride_estimated", "Your foot landing may show it.", ["verdict", "reach"]),
     ("overstride_estimated", "The signs suggest it is possible.", ["verdict"]),
     ("overstride_estimated", "Only your foot position clearly stood out.", ["verdict", "reach"]),
+    ("clean", "Signs of it did not show up in this clip.", ["verdict"]),
+    ("clean", "Signs of it were absent in this clip.", ["verdict"]),
+    ("overstride_entered", "Your foot landing is consistent with it.", ["verdict", "reach"]),
     ("overstride_entered", "Beyond the two signs, this check makes no assessment of the rest of your running form.", ["verdict"]),
     ("overstride_entered", "There are signs of it in this clip.", ["verdict"]),
 ])

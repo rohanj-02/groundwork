@@ -937,6 +937,7 @@ _GOV_IT = r"(?:it|this|that|them)\b"                                # the verdic
 _GOV_BE = r"(?:was|were|is|are|has\s+been|have\s+been|had\s+been)"
 _GOV_BE_NOT = (r"(?:" + _GOV_BE + r"\s+(?:not|never)|wasn't|weren't|isn't|aren't|hasn't\s+been|haven't\s+been)\s+"
                r"(?:clearly\s+|yet\s+)?" + _GOV_FOUND + r"\b")
+_GOV_SUBJ = r"(?:it|this|they|overstrid\w*|(?:the\s+)?signs?(?:\s+of\s+(?:it|this|that|overstrid\w*))?)"
 _GOV_COUNT0 = (r"\b(?:no|neither|none\s+of\s+(?:the|your)(?:\s+(?:two|2))?|not\s+(?:one|a\s+single))\s+"
                r"(?:[a-z]+\s+)?signs?\b")                         # "neither sign", "no clear signs", "none of the signs"
 NEG_GOVERNS = re.compile(
@@ -958,6 +959,9 @@ NEG_GOVERNS = re.compile(
     r"\s+(?:any\s+)?" + _GOV_ADJ + _GOV_OF + r"?(?:overstrid\w*|" + _GOV_IT + r")"
     r"|\bnot\s+enough(?:\s+on\s+its\s+own)?\s+to\s+point\s+to\s+overstrid\w*"
     r"|\bnothing(?:\s+in\s+this\s+clip)?\s+points?\s+(?:clearly\s+)?to\s+overstrid\w*"
+    r"|\b" + _GOV_SUBJ + r"\s+(?:does|do|did)\s*(?:not|n't)\s+(?:clearly\s+)?(?:show|turn)\s+up\b"   # "it did not show up"
+    r"|\b" + _GOV_SUBJ + r"\s+(?:(?:was|were|is|are)\s+(?:clearly\s+)?(?:absent|missing|not\s+there)|"
+    r"(?:wasn't|weren't|isn't|aren't)\s+there)\b"
     r"|\bnot\s+(?:been\s+)?detected\b|\bundetected\b", re.I)
 # On a refused clip, the mention must sit inside the could-not-be-judged statement itself.
 _JUDGED = r"(?:judged?|assess(?:ed)?|check(?:ed)?|tell|told|determined?|measured?)"
@@ -979,7 +983,9 @@ CLAIM_LEFT = re.compile(r"\b(?:may|might|could|possibl\w*|perhaps|maybe|likely|p
 # it", "it is there". Such a sentence is about the verdict whatever it cites.
 PRONOUN_CLAIM = re.compile(r"\b" + _CLAIM_VERB + r"\s+(?:that\s+)?(?:it|this|them)\b"
                            r"|\b(?:signs?|evidence|indications?|hints?|traces?)\s+of\s+(?:it|this|that|them)\b"
-                           r"|\b(?:it|this)\s+(?:is|was)\s+(?:\w+\s+)?(?:there|present|happening)\b", re.I)
+                           r"|\b(?:it|this)\s+(?:is|was)\s+(?:\w+\s+)?(?:there|present|happening)\b"
+                           r"|\b(?:consistent\s+with|in\s+line\s+with|fits?|match(?:es)?|typical\s+of)\s+"
+                           r"(?:it|this|that|the\s+pattern)\b", re.I)
 # On a judged clip, a statement that it was not judged: "this clip could not be judged", "the result is inconclusive"
 NOT_JUDGED = re.compile(r"\b(?:could\s+not|couldn't|cannot|can't|was\s+not|wasn't|(?:was\s+|is\s+)?not\s+possible\s+to|"
                         r"unable\s+to|not\s+able\s+to)\s+(?:be\s+)?(?:judged?|assess(?:ed)?|determined?)\b"
@@ -1058,7 +1064,7 @@ def _verdict_errors(text: str, level: str, about: bool = False) -> list[str]:
             qualifies = any(len(s) - len(s[m.end():].lstrip(" ,")) not in starts for m in CONTRAST.finditer(rest))
             # about the verdict, by name, by citation or by referring back: nothing may be claimed outside the
             # allowlist of governing statements ("signs of it were found", "your foot landing suggests it")
-            claims = (mentions or about or PRONOUN_CLAIM.search(rest)) and CLAIM_LEFT.search(rest)
+            claims = PRONOUN_CLAIM.search(rest) or ((mentions or about) and CLAIM_LEFT.search(rest))
             bad = (any(not covered[i] for i in mentions)
                    or LEVEL_WORD.search(rest) or HEDGE_SUBJECT.search(rest) or claims
                    or (on_topic and (qualifies or REVERSAL.search(s)))
