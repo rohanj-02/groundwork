@@ -1079,7 +1079,21 @@ VERDICT_EVERYWHERE = [
     ("overstride_entered", 'Across the middle half of your landings the signs would read from "possible" to "likely".',
      ["verdict"]),
     ("clean", "The verdict, in short: likely.", ["verdict"]),    ("overstride_estimated", "Overstriding is possible here, if not likely.", ["verdict"]),
-    ("overstride_estimated", "Overstriding is possible, if not likely, in this clip.", ["verdict"]),
+    ("overstride_estimated", "Overstriding is possible, if not likely, in this clip.", ["verdict"]),    # the hedge belongs to the claim: a hedge word elsewhere in the sentence, or a negated one, is no hedge (cycle 5,
+    # finding 6)
+    ("overstride_entered", "You are overstriding: both signs stand out.", ["verdict"]),
+    ("overstride_entered", "You overstride: both signs stand out.", ["verdict"]),
+    ("overstride_entered", "You are overstriding at every point of this clip.", ["verdict"]),
+    ("overstride_entered", "You overstride, and the pattern is clear.", ["verdict"]),
+    ("overstride_entered", "You are overstriding, as anyone could see.", ["verdict"]),
+    ("overstride_entered", "You overstrode in this clip, as both signs make plain.", ["verdict"]),
+    ("overstride_estimated", "You are overstriding: one of the two signs stands out.", ["verdict"]),
+    ("overstride_estimated", "You are overstriding, as anyone could see.", ["verdict"]),
+    ("overstride_estimated", "You are clearly overstriding, and this is not uncertain.", ["verdict"]),
+    ("overstride_estimated", "You are overstriding in one of the clearest ways.", ["verdict"]),
+    ("overstride_estimated", "You are overstriding: your landings are not mixed at all.", ["verdict"]),
+    ("overstride_estimated", "You are overstriding, and your foot landing could hardly show it more clearly.",
+     ["verdict", "reach"]),
 ]
 
 
@@ -1136,6 +1150,16 @@ def test_verdict_wording_is_checked_in_every_sentence(scenario, text, facts, rul
     ("overstride_entered", "The verdict, in short: likely.", ["verdict"]),
     ("overstride_entered", "Verdict (for this clip): likely.", ["verdict"]),
     ("overstride_estimated", "The verdict, in short: possible.", ["verdict"]),
+    # a hedge in the claim's own words, in any tense (cycle 5, findings 6 and 11)
+    ("overstride_entered", "Your landings seemed to show overstriding.", ["verdict"]),
+    ("overstride_entered", "Your landings pointed to overstriding.", ["verdict"]),
+    ("overstride_entered", "Your landings appeared to show overstriding.", ["verdict"]),
+    ("overstride_entered", "Your landings looked like overstriding.", ["verdict"]),
+    ("overstride_entered", "You show signs of overstriding.", ["verdict"]),
+    ("overstride_entered", "Your foot landing is consistent with overstriding.", ["verdict", "reach"]),
+    ("overstride_entered", "Overstriding is, in all likelihood, present.", ["verdict"]),
+    ("overstride_estimated", "One of your two signs points to possible overstriding.", ["verdict"]),
+    ("overstride_estimated", "Overstriding is, perhaps, present in this clip.", ["verdict"]),
     # the engine's own hypotheticals, as computed for the clip
     ("clean", 'The signs would read "not detected" at the slow end and "not detected" at the fast end.', ["verdict"]),
     ("overstride_entered", 'Across the middle half of your landings the signs would read from "likely" to "likely".',

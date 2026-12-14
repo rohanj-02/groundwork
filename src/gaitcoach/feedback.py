@@ -1147,10 +1147,17 @@ def _verdict_errors(text: str, level: str, about: bool = False, readings: dict |
             errs.append(f"summary says the clip could not be judged (it is {level})")
         if not mentions:
             # a claim that refers back to the verdict keeps its strength too: "your foot landing clearly shows it"
-            if PRONOUN_CLAIM.search(s) or (about and _ASSERTED.search(s)):
-                if level == "likely" and not HEDGE_LIKELY.search(s):
+            # a verb of finding whose subject or object is the signs is a count, checked as one: "both signs were
+            # found", "your running shows both signs"
+            claims = [m.start() for m in PRONOUN_CLAIM.finditer(s)] + \
+                     ([m.start() for m in _ASSERTED.finditer(s)
+                       if not re.search(r"\bsigns?\b(?:\s+[\w']+){0,3}\s+$", s[max(0, m.start() - 40):m.start()])
+                       and not re.match(r"\s+(?:[\w']+\s+){0,2}signs?\b(?!\s+of)", s[m.end():m.end() + 30])]
+                      if about else [])
+            if claims:
+                if level == "likely" and not _hedged(s, claims, HEDGE_LIKELY):
                     errs.append("summary states overstriding as certain; the verdict is only likely")
-                elif level == "possible" and (ASSERT_LIKELY.search(s) or not HEDGE_POSSIBLE.search(s)):
+                elif level == "possible" and (ASSERT_LIKELY.search(s) or not _hedged(s, claims, HEDGE_POSSIBLE)):
                     errs.append("summary drops the hedge; the verdict is only possible")
             continue
         neg_m = NEGATION.search(s)
@@ -1158,12 +1165,12 @@ def _verdict_errors(text: str, level: str, about: bool = False, readings: dict |
         soft = SOFT_NEG.search(s)
         if neg and not soft:
             errs.append("summary contradicts the verdict (says no overstriding)")
-        elif level == "likely" and not neg and not HEDGE_LIKELY.search(s):
+        elif level == "likely" and not neg and not _hedged(s, mentions, HEDGE_LIKELY):
             errs.append("summary states overstriding as certain; the verdict is only likely")
         elif level == "possible":
             if ASSERT_LIKELY.search(s):                       # even after a soft "not necessarily"
                 errs.append("summary overstates the verdict (possible, not likely)")
-            elif not neg and not HEDGE_POSSIBLE.search(s):
+            elif not neg and not _hedged(s, mentions, HEDGE_POSSIBLE):
                 errs.append("summary drops the hedge; the verdict is only possible")
     return errs
 # a sentence citing the verdict that asserts something of it: "the signs clearly show it", "it is clearly there"
@@ -1174,10 +1181,33 @@ SCOPE = re.compile(r"\b(?:check|analysis)\s+(?:only\s+(?:covers|looks\s+(?:at|fo
 ASSERTS = re.compile(r"\b(?:you(?:'re| are| were)? (?:\w+ )?overstrid|overstriding (?:is|was|seems|looks|appears)"
                      r"(?: to be)? (?:\w+ )?(?:likely|probable|possible|present|clear|visible|evident|happening|"
                      r"detected|there)|signs? of overstriding|you overstride|points? (?:\w+ )?to overstriding)", re.I)
-HEDGE_LIKELY = re.compile(r"\b(?:likely|probabl\w*|signs?|suggest\w*|points?|looks?|appears?|seems?|may|might|could|"
-                          r"pattern|consistent with)\b", re.I)
-HEDGE_POSSIBLE = re.compile(r"\b(?:possibl|may|might|could|perhaps|uncertain|unclear|mixed|some signs?|one sign|"
-                            r"one of the|not (?:certain|clear|sure))", re.I)
+# Hedges, in every inflection. A hedge counts only in the segment of the sentence that makes the claim (_hedged), and
+# not where a negation governs it ("not uncertain", "could hardly"). "signs", "point" and "one of the" on their own
+# hedge nothing; "signs of", "points to" do.
+_MODAL = r"may|might|could(?!\s+(?:not|hardly|scarcely|n't)\b)|perhaps|maybe|possibl\w*"
+HEDGE_LIKELY = re.compile(r"\b(?:likely|likelihood|probabl\w*|pattern|" + _MODAL + r"|suggest\w*|indicat\w*|seem\w*|"
+                          r"appear\w*|look\w*\s+(?:like|to|as)|point(?:s|ed|ing)?\s+to|signs?\s+of|consistent\s+with|"
+                          r"in\s+line\s+with)\b", re.I)
+HEDGE_POSSIBLE = re.compile(r"\b(?:" + _MODAL + r"|uncertain\w*|unclear|mixed|some\s+signs?\s+of|"
+                            r"not\s+(?:certain|clear|sure|definite))\b", re.I)
+_HEDGE_NEGATED = re.compile(r"(?:\bnot|n't|\bno|\bnever|\bhardly|\bscarcely)\s+(?:[\w']+\s+)?$", re.I)
+# where a sentence breaks into segments: its clauses, and commas and brackets within them
+_SEGMENT_BREAK = re.compile(r",?\s+(?:(?<!\banything\s)(?<!\bnothing\s)(?<!\ball\s)but|while|whereas|although|"
+                            r"though|yet)\s+|;|:\s+|,\s+(?:and|so)\s+|[,()]")
+
+
+def _hedged(s: str, positions: list[int], hedge: re.Pattern) -> bool:
+    """Is each claim (at `positions` in `s`) hedged in its own segment of the sentence? A short aside that is only a
+    hedge (", perhaps,", ", in all likelihood,") hedges the whole sentence."""
+    cuts = [0] + [x for m in _SEGMENT_BREAK.finditer(s) for x in m.span()] + [len(s)]
+    segments = [(cuts[i], cuts[i + 1]) for i in range(0, len(cuts) - 1, 2)]
+
+    def hedges(a, b):
+        return [m for m in hedge.finditer(s, a, b)
+                if not (_HEDGE_NEGATED.search(s[max(a, m.start() - 25):m.start()]) and not m.group(0).startswith("not"))]
+
+    aside = any(hedges(a, b) and len(s[a:b].split()) <= 3 for a, b in segments)
+    return all(aside or any(a <= p < b and hedges(a, b) for a, b in segments) for p in positions)
 ASSERT_LIKELY = re.compile(r"\b(?:is|are|was|looks|seems)\s+(?:very |quite |most |highly )?likely\b|\bprobabl", re.I)
 OVERCONFIDENT = re.compile(r"\b(?:high|strong|good|great|full|complete) (?:confidence|certainty)\b|\bvery (?:confident|"
                            r"sure|reliable|accurate|precise)\b|\bhighly (?:reliable|accurate|precise)\b|\b(?:reliable|"
