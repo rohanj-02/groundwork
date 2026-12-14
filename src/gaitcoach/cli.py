@@ -203,7 +203,8 @@ def main(argv: list[str] | None = None) -> int:
             rc = 1
             continue
         (out_dir / "findings.json").write_text(json.dumps(f, indent=1))
-        (out_dir / "report.md").write_text(report_md(f))
+        # errors="replace": a character the checker should have refused must not stop the run
+        (out_dir / "report.md").write_text(report_md(f), encoding="utf-8", errors="replace")
         print(f"[{video.name}] {LEVEL_TEXT[f['verdict']['level']]}  ->  {out_dir}/report.md")
     return rc
 

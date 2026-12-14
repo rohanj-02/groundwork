@@ -199,3 +199,19 @@ def test_cli_says_where_it_looked_for_a_missing_pose_model(tmp_path, monkeypatch
     rc = cli.main(["analyze", str(tmp_path / "a.mov"), "--out", str(tmp_path / "o")])
     err = capsys.readouterr().err
     assert rc == 1 and "pose model not found" in err and str(missing) in err and "Traceback" not in err
+
+
+def test_report_is_written_even_if_a_summary_holds_a_lone_surrogate(tmp_path, monkeypatch):
+    """Defence in depth: the checker rejects such text, but the report write must not crash the run if one slips by."""
+    real = pipeline.analyze_video
+
+    def with_surrogate(*a, **k):
+        f = real(*a, **k)
+        f["feedback"]["summary"] += " \ud83d"
+        return f
+    monkeypatch.setattr(pipeline, "analyze_video", with_surrogate)
+    monkeypatch.setattr(pipeline, "extract", lambda video, model, capture_fps=None:
+                        make_runner(gait="treadmill", source=str(video))[0])
+    (tmp_path / "a.mov").write_bytes(b"x")
+    assert cli.main(["analyze", str(tmp_path / "a.mov"), "--out", str(tmp_path / "o")]) == 0
+    assert (tmp_path / "o" / "a" / "report.md").is_file()

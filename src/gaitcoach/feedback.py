@@ -606,28 +606,32 @@ def _words_to_digits(text: str) -> str:
 
 # ---- spelling: every rule below runs on normalised text, so a variant spelling cannot step round a pattern
 
-_INVISIBLE = re.compile("[\u00ad\u200b-\u200f\u2060-\u2064\ufeff]")            # soft hyphen, zero-width
-_ODD_SPACE = re.compile("[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]")
+# Typographic characters a model may write, read as their plain forms. Everything else outside printable ASCII is
+# refused (_unreadable), not chased one code point at a time: the rules only read ASCII, and the engine writes it.
+_DASHES = "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u2e3a\u2e3b\ufe58\ufe63\uff0d"
 _PLAIN = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201b": "'", "\u2032": "'", "\u201c": '"', "\u201d": '"',
-                        "\u2010": "-", "\u2011": "-", "\u2012": "-"})
-_OVER_STRIDE = re.compile(r"\bover[\s\-\u2013\u2014]*strid", re.I)
+                        **{d: "-" for d in _DASHES}})
+_READABLE = re.compile(r"[\x20-\x7e\t\n\r\u00b0]")          # printable ASCII and the degree sign
+_OVER_STRIDE = re.compile(r"\bover(?:\.(?!\s)|[^A-Za-z0-9\s.!?;]|\s){0,3}strid", re.I)
+
+
+def _plain(text: str) -> str:
+    """NFKC (fullwidth and compatibility forms become ASCII; a no-break space becomes a space), then curly quotes
+    and every dash or minus become their ASCII forms."""
+    return unicodedata.normalize("NFKC", text).translate(_PLAIN)
 
 
 def _normalise(text: str) -> str:
-    """The text as the rules read it: invisible characters dropped, odd spaces and curly quotes made plain, a
-    hyphen between letters read as a space ("step-rate" is "step rate"), and "over-striding", "over striding" or
-    "over–stride" read as "overstriding". The rules then see one spelling of each word."""
-    text = _INVISIBLE.sub("", text)
-    text = _ODD_SPACE.sub(" ", text).translate(_PLAIN)
-    text = re.sub(r"(?<=[A-Za-z])-(?=[A-Za-z])", " ", text)
+    """The text as the rules read it: plain (see _plain), a hyphen between letters read as a space ("step-rate" is
+    "step rate"), and "over-striding", "over_striding" or "over striding" read as "overstriding"."""
+    text = re.sub(r"(?<=[A-Za-z])-(?=[A-Za-z])", " ", _plain(text))
     return _OVER_STRIDE.sub("overstrid", text)
 
 
-def _unreadable_words(text: str) -> list[str]:
-    """Words holding a letter outside plain ASCII ("оverstriding" with a Cyrillic o): the rules match ASCII words,
-    so a look-alike letter would hide a word from them. The engine's own text is ASCII."""
-    return [w for w in re.findall(r"\S+", text)
-            if any(ord(ch) > 127 and unicodedata.category(ch)[0] in "LM" for ch in w)]
+def _unreadable(text: str) -> list[str]:
+    """Characters outside the allowlist, after _plain(): format and bidi controls, zero-width characters, lone
+    surrogates, look-alike letters, "½". Each would let text the rules read differ from what the runner sees."""
+    return sorted({f"U+{ord(ch):04X}" for ch in _plain(text) if not _READABLE.match(ch)})
 
 
 # unit name -> regex matched right after a number; "strict" units must match a value of that kind
@@ -995,8 +999,8 @@ def validate(reply: dict, findings: dict, rule: dict) -> list[str]:
     errs = []
     if len(summary) > SUMMARY_MAX_CHARS:
         errs.append("summary too long")
-    for word in _unreadable_words(_normalise(summary)):
-        errs.append(f"uses characters the checker cannot read: {word}")
+    for ch in _unreadable(summary):
+        errs.append(f"uses characters the checker cannot read: {ch}")
     summary = _normalise(summary)
     level = findings["verdict"]["level"]
     adv = findings.get("advice") or advice(findings, rule)

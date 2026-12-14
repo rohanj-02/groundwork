@@ -737,3 +737,45 @@ def _in_context(f, rule, text, facts):
 def test_faithful_paraphrases_pass(scenario, text, facts, rule):
     f = findings_for(scenario)
     assert fb.trace(_in_context(f, rule, text, facts), f, rule) == []
+
+
+# ---------------------------------------------------------------- only text the checker can read (cycle 3, 7 and 10)
+
+SEPARATORS = ["−", "－", "―", "﹣", "⸺", "_", "/", ".", "·", "・", "᠎", "‬",
+              "⁦", "⁩", "؜", "\U000e0020", " "]
+
+
+@pytest.mark.parametrize("sep", SEPARATORS, ids=[f"U+{ord(c):04X}" for c in SEPARATORS])
+def test_no_separator_hides_overstriding(sep, rule):
+    f = findings_for("clean")
+    text = f"Your foot landing shows clear over{sep}striding in this clip."
+    errs = fb.trace(_in_context(f, rule, text, ["reach"]), f, rule)
+    assert any("cannot read" in e or "contradicts the verdict" in e for e in errs), errs
+
+
+@pytest.mark.parametrize("text", ["Overstriding is possible in this clip \ud83d.",          # a lone surrogate
+                                  "Overstriding is possible in this clip‮.",           # a bidi override
+                                  "Ｏｖｅｒｓｔｒｉｄｉｎｇ is "
+                                  "certain in this clip."])                                 # fullwidth letters
+def test_characters_outside_the_allowlist_are_rejected_or_read_plainly(text, rule):
+    f = findings_for("overstride_estimated")
+    errs = fb.trace(_in_context(f, rule, text, ["verdict"]), f, rule)
+    assert errs, "accepted"
+
+
+def test_ordinary_typography_still_passes(rule):
+    f = findings_for("clean")
+    text = ("Your foot landed 0.26 leg lengths ahead of your hips – around the 65th percentile — "
+            "which is “typical”… and your shin angle didn’t stand out at −11°.")
+    assert fb.trace(_in_context(f, rule, text, ["reach", "shin"]), f, rule) == []
+
+
+def test_a_lone_surrogate_from_a_model_falls_back_to_the_template(monkeypatch, rule):
+    import json as _json
+    f = findings_for("overstride_estimated")
+    content = ('{"sentences": [{"text": "Overstriding is possible in this clip \\ud83d.", "facts": ["verdict"]}], '
+               '"cue_ids": ' + _json.dumps(fb.available_cue_ids(f, rule)[:1]) + '}')
+    from gaitcoach import llm
+    monkeypatch.setattr(llm, "chat", lambda cfg, messages, timeout=120.0: content)
+    out = fb.llm_feedback(f, rule, llm.LLMConfig("ollama", "m", "http://127.0.0.1:11434"))
+    assert out["source"] == "template" and any("cannot read" in e for errs in out["rejected"] for e in errs)

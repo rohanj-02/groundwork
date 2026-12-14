@@ -28,11 +28,15 @@ The model must reply with `{"sentences": [{"text", "facts": [ids]}], "cue_ids": 
 any of these fails.
 
 **Before any rule runs**, each sentence is normalised, so a spelling variant cannot step round a pattern:
-- invisible characters (zero-width spaces, soft hyphens) are dropped; odd spaces and curly quotes become plain ones;
+- NFKC: fullwidth and compatibility forms become ASCII, and a no-break space becomes a space;
+- curly quotes become straight ones, and every dash and minus sign becomes "-";
 - a hyphen between letters reads as a space ("step-rate" is "step rate", "high-confidence" is "high confidence");
-- "over-striding", "over striding" and "over–stride" read as "overstriding";
-- a word with a letter outside plain ASCII (a look-alike Cyrillic "о", say) rejects the reply. The engine's own text
-  is ASCII.
+- "over-striding", "over striding", "over_striding" and "over/striding" read as "overstriding".
+
+After that, the text must be **printable ASCII plus the degree sign**. Any other character rejects the reply:
+format and bidi controls, zero-width characters, a lone surrogate, a look-alike letter, "½". This is an allowlist,
+not a list of known tricks. Each such character could make the text the rules read differ from what the runner
+sees. The engine's own text is ASCII.
 
 **Per sentence (`trace`):**
 1. It cites at least one fact, and every id it cites exists for this clip.
