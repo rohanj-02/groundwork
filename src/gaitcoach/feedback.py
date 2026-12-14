@@ -609,19 +609,24 @@ def _words_to_digits(text: str) -> str:
 
 # ---- spelling: every rule below runs on normalised text, so a variant spelling cannot step round a pattern
 
-# Typographic characters a model may write, read as their plain forms. Everything else outside printable ASCII is
-# refused (_unreadable), not chased one code point at a time: the rules only read ASCII, and the engine writes it.
+# Typographic characters a model may write, read as their plain forms: curly quotes, every dash and minus, the
+# ellipsis, no-break and other fixed-width spaces, and the degree, foot and inch look-alikes ("25\u00ba" is 25 degrees,
+# as the runner reads it; "30\u2033" is 30 inches). Everything else outside printable ASCII is refused (_unreadable),
+# not chased one code point at a time: the rules only read ASCII, and the engine writes it.
 _DASHES = "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u2e3a\u2e3b\ufe58\ufe63\uff0d"
+_SPACES = "\u00a0\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u202f\u205f\u3000"
 _PLAIN = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201b": "'", "\u2032": "'", "\u201c": '"', "\u201d": '"',
-                        **{d: "-" for d in _DASHES}})
+                        "\u2033": '"', "\u2026": "...", "\u00ba": "\u00b0", "\u1d52": "\u00b0", "\u02da": "\u00b0",
+                        **{d: "-" for d in _DASHES}, **{s: " " for s in _SPACES}})
 _READABLE = re.compile(r"[\x20-\x7e\t\n\r\u00b0]")          # printable ASCII and the degree sign
 _OVER_STRIDE = re.compile(r"\bover(?:\.(?!\s)|[^A-Za-z0-9\s.!?;]|\s){0,3}strid", re.I)
 
 
 def _plain(text: str) -> str:
-    """NFKC (fullwidth and compatibility forms become ASCII; a no-break space becomes a space), then curly quotes
-    and every dash or minus become their ASCII forms."""
-    return unicodedata.normalize("NFKC", text).translate(_PLAIN)
+    """The explicit mappings above first, so NFKC cannot make a look-alike into a letter ("\u00ba" into "o"), then NFKC
+    and the mappings again. Text that passes the allowlist (_unreadable) is ASCII by then, so NFKC changes nothing
+    in a reply that is shown; it only keeps the rules' reading of a rejected one close to what was written."""
+    return unicodedata.normalize("NFKC", text.translate(_PLAIN)).translate(_PLAIN)
 
 
 def _normalise(text: str) -> str:
@@ -632,9 +637,10 @@ def _normalise(text: str) -> str:
 
 
 def _unreadable(text: str) -> list[str]:
-    """Characters outside the allowlist, after _plain(): format and bidi controls, zero-width characters, lone
-    surrogates, look-alike letters, "½". Each would let text the rules read differ from what the runner sees."""
-    return sorted({f"U+{ord(ch):04X}" for ch in _plain(text) if not _READABLE.match(ch)})
+    """Characters outside the allowlist, in the text as written after only the explicit mappings (_PLAIN), never
+    after NFKC: format and bidi controls, zero-width characters, lone surrogates, look-alike and fullwidth letters,
+    superscript and fullwidth digits, "½". Each would let text the rules read differ from what the runner sees."""
+    return sorted({f"U+{ord(ch):04X}" for ch in text.translate(_PLAIN) if not _READABLE.match(ch)})
 
 
 # unit name -> regex matched right after a number; "strict" units must match a value of that kind
@@ -655,8 +661,8 @@ _UNIT_RE = [
     ("cm", r"\s*(?:cm|centimet(?:re|er)s?)\b"),
     ("mm", r"\s*(?:mm|millimet(?:re|er)s?)\b"),
     ("m", r"\s*(?:m|metres?|meters?)\b"),
-    ("inch", r"\s*(?:inch(?:es)?|\")"),
-    ("feet", r"\s*(?:ft|feet)\b"),
+    ("inch", r"\s*(?:inch(?:es)?|\")|''"),                  # '' and the double prime (read as ") right after it
+    ("feet", r"\s*(?:ft|feet)\b|'(?![\w'])"),              # a prime or apostrophe right after it, not "1990's"
     ("kg", r"\s*(?:kg|kilo)"),
     ("fps", r"\s*(?:fps|frames?)\b"),
     ("landings", r"\s*(?:landings?|footfalls?|foot ?strikes?|steps?)\b"),

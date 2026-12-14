@@ -761,6 +761,40 @@ def test_characters_outside_the_allowlist_are_rejected_or_read_plainly(text, rul
     assert errs, "accepted"
 
 
+@pytest.mark.parametrize("text, facts", [
+    ("Your shin was at 25º just after landing.", ["shin"]),              # U+00BA, which NFKC makes the letter o
+    ("Your shin angle just after landing was 90ᵒ.", ["shin"]),            # U+1D52, likewise
+    ("Your shin angle just after landing was 25˚.", ["shin"]),            # U+02DA ring above
+    ("Your foot landed 30″ ahead of your hips.", ["reach"]),              # U+2033 double prime: inches
+    ("Your foot landed 1′ ahead of your hips.", ["reach"]),               # U+2032 prime: feet
+    ("Your foot landed 1' ahead of your hips.", ["reach"]),
+    ("Your foot landed 30'' ahead of your hips.", ["reach"]),
+    ("Your shin angle was at the 2⁵th percentile.", ["shin"]),             # a superscript digit
+    ("Your foot landed at the ２５th percentile.", ["reach"]),              # fullwidth digits
+])
+def test_a_look_alike_unit_or_digit_is_not_read_as_a_bare_number(text, facts, rule):
+    """Cycle 4, finding 6: the allowlist reads the text as written, so NFKC cannot turn "25º" into "25o" (a bare 25,
+    which matches a percentile label). A degree, foot or inch look-alike is read as that unit."""
+    f = findings_for("overstride_estimated")
+    errs = fb.trace(_in_context(f, rule, text, facts), f, rule)
+    assert any("number not in the facts it cites" in e or "cannot read" in e for e in errs), errs
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("25º", [("25", "degrees")]), ("-1ᵒ", [("-1", "degrees")]), ("30″", [("30", "inch")]),
+    ("30''", [("30", "inch")]), ("1′", [("1", "feet")]), ("1'", [("1", "feet")]), ("the 1990's", [("1990", None)]),
+])
+def test_a_look_alike_unit_is_read_as_its_unit(text, expected):
+    assert fb._numbers_with_units(fb._normalise(text)) == expected
+
+
+def test_a_true_value_with_a_degree_look_alike_still_passes(rule):
+    f = findings_for("overstride_estimated")
+    shin = next(s for s in f["verdict"]["signs"] if s["id"] == "tibia_lr")
+    text = f"Your shin angle just after landing was {round(shin['median'])}º, within the usual range."
+    assert fb.trace(_in_context(f, rule, text, ["shin"]), f, rule) == []
+
+
 def test_ordinary_typography_still_passes(rule):
     f = findings_for("clean")
     text = ("Your foot landed 0.26 leg lengths ahead of your hips – around the 65th percentile — "
