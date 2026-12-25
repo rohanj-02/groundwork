@@ -8,7 +8,7 @@ the same speed, and writes a report in which every number and claim traces to a 
 > should run. If something hurts, see a clinician.
 
 **Status:** research prototype, v1 scope is **one rule (overstriding) from a side view on a treadmill**. Other rules
-(rear-view pelvic drop and so on) are planned, not built. See [PROGRESS.md](PROGRESS.md) for the current state.
+(rear-view pelvic drop and so on) are planned, not built. See [Results so far](#results-so-far) for the current state.
 
 ![Annotated landing from a public sample clip](docs/media/landing_s003.jpg)
 
@@ -193,7 +193,7 @@ uv run gaitcoach analyze data/clips/arellano2015_s003.mov    # or: uv run gaitco
 
 ## Results so far
 
-As recorded in [PROGRESS.md](PROGRESS.md) and [docs/validation/](docs/validation/); none of this is a clinical validation.
+As recorded in [docs/validation/](docs/validation/); none of this is a clinical validation.
 
 - **Contact timing:** peak reach + 30 ms matches force-plate contact; an independent dataset (Krumm 2026) gives a best
   fit of 29.7 to 30.0 ms at 30 to 250 fps ([krumm.md](docs/validation/krumm.md)).
@@ -233,7 +233,7 @@ gitignored `data/` and `models/` folders; [docs/datasets/](docs/datasets/) says 
 | [Fukuchi et al. 2017](https://doi.org/10.6084/m9.figshare.4543435) | Speed trend, foot angle, contact-delay calibration | CC BY 4.0 | Derived table `reference_fukuchi2017.json` |
 | [Krumm et al. 2026](https://doi.org/10.17605/OSF.IO/KCQTF) | Independent check of contact timing and speed | CC BY 4.0 | No |
 | [Riglet et al. 2024](https://doi.org/10.6084/m9.figshare.c.7056797) | MediaPipe vs mocap check (unfinished) | CC0 | No |
-| [Arellano et al. 2015](https://doi.org/10.1371/journal.pone.0115637), videos S3 to S6 | Sample clips and golden tests | CC BY 4.0 | Cached pose in `tests/fixtures/pose/`, one frame in `docs/media/` |
+| [Arellano et al. 2015](https://doi.org/10.1371/journal.pone.0115637), videos S3 to S6 | Sample clips and golden tests | CC BY 4.0 | Cached pose in `tests/fixtures/pose/`, video frames in the two images in `docs/media/` |
 | [MediaPipe PoseLandmarker heavy](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) | Pose model | Apache-2.0 | No |
 
 Guo 2026 was checked and rejected (no raw video); see its note in docs/datasets/.
@@ -251,7 +251,7 @@ scripts/         build and validate the reference tables; validate_stride.py, be
                  eval_advice.py (advice harness), demo.py
 tests/           about 2,000 tests; synth.py makes synthetic runners with known truth
 docs/            datasets, validation results, advice audit
-PLAN.md          research survey and design; PROGRESS.md: decisions, findings, next steps
+PLAN.md          research survey and design
 ```
 
 ## Key references
