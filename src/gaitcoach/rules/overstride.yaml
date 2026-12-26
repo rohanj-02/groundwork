@@ -2,11 +2,18 @@ id: overstride
 title: Overstriding
 view: side
 summary: >
-  Landing with the foot well ahead of the hips. It is judged from two signs read
-  at landing, each compared with treadmill runners at the same speed.
+  Landing with the foot well ahead of the body. Video cannot locate the body's
+  centre of mass, so the hip is used as a stand-in. It is judged from two signs
+  read at landing, each compared with treadmill runners at the same speed.
+# Evidence tiers, as defined in PLAN.md section 2 and extended to cover cues.
+tiers:
+  A: A peer-reviewed study gives numbers this can be anchored to.
+  B: An accepted clinical sign, or a change with consistent laboratory evidence, but no validated cut-off and no trial showing a benefit.
+  C: A coaching heuristic or expert opinion. Shown as information, never flagged as a fault on its own.
 signs:
   - id: reach_ic
     label: Foot ahead of hip at landing
+    short: foot-ahead distance
     measure: reach_ic
     unit: leg lengths
     direction: high
@@ -15,55 +22,102 @@ signs:
       initial contact, divided by leg length (hip to knee plus knee to ankle).
     evidence_tier: B
     evidence_note: >
-      Clinical video-analysis sign (Souza 2016). Foot-ahead distance falls when
-      step rate rises (Heiderscheit 2011; Lieberman 2015) and relates to braking
-      force (Lieberman 2015). A direct link to injury is not established.
-    citations: [souza2016, heiderscheit2011, lieberman2015]
+      Souza 2016 defines overstriding as the foot landing in front of the
+      centre of mass and checks it on video with a vertical line up from the
+      ankle against the pelvis. The hip is only a stand-in for the centre of
+      mass: Souza notes that trunk lean moves the real one, and that the sign
+      is less useful for midfoot and forefoot strikers. In the laboratory a
+      foot landing further ahead of the hip went with larger braking forces
+      (Lieberman 2015, 14 runners), and the heel-to-centre-of-mass distance at
+      contact helped estimate braking impulse and knee load (Wille 2014, 45
+      runners). Larger braking force predicted running injury in one cohort of
+      65 female recreational runners (Napier 2018); no study links this
+      distance itself to injury. Souza states that no validated cut-offs exist,
+      so the value is compared with reference runners at the same speed.
+    citations: [souza2016, lieberman2015, wille2014, napier2018]
   - id: tibia_lr
     label: Shin angle just after landing
+    short: shin angle
     measure: tibia_lr_deg
     unit: degrees
     direction: high
     definition: >
       Angle of the shin from vertical 30 ms after initial contact (loading
       response). Positive means the ankle is ahead of the knee ("extended shin").
-    evidence_tier: C
+    evidence_tier: B
     evidence_note: >
-      Described as an overstride sign in Souza 2016 on clinical reasoning; no
-      numeric norm is published, so the comparison range here is our own
-      calculation from the Fukuchi 2017 dataset.
-    citations: [souza2016]
+      Souza 2016 lists the shin angle at loading response as a supporting sign
+      of overstriding, with an extended shin (ankle ahead of the knee) as less
+      favourable for absorbing impact, and says it may not be meaningful on its
+      own. In one laboratory study a foot landing further ahead of the knee
+      went with a larger vertical impact peak (Lieberman 2015). No cut-off is
+      published, so the comparison range is this project's own calculation
+      from public treadmill motion-capture data (Ferber 2024; Fukuchi 2017).
+    citations: [souza2016, lieberman2015]
+# Measured and shown, but not used in the verdict.
+supporting:
+  - id: knee_flex_ic
+    label: Knee bend at landing
+    short: knee bend
+    measure: knee_flex_ic_deg
+    unit: degrees
+    direction: low
+    definition: >
+      Angle between the thigh and the shin at initial contact; 0 is a straight
+      knee.
+    evidence_tier: B
+    evidence_note: >
+      Souza 2016 lists knee flexion at contact as a supporting sign of
+      overstriding. In one retrospective comparison injured runners landed
+      with a straighter knee than uninjured runners (about 6 against 10
+      degrees, measured in 3D; Bramah 2018); that design cannot show cause.
+      Shown as information only and not used in the verdict, because a knee
+      angle read from 2D video near the moment of landing can be off by
+      several degrees, about as much as runners differ from each other.
+    citations: [souza2016, bramah2018]
+cadence_note: >
+  Step rate rises with speed and differs a lot between runners. There is no
+  single correct number: the often-quoted 180
+  steps per minute comes mainly from running-economy observations, not from
+  injury research (Souza 2016).
 thresholds:
-  source: fukuchi2017
+  source: ric2024 (Fukuchi 2017 for the speed trend above its fastest runners)
   possible_percentile: 75
   likely_percentile: 90
   note: >
-    Percentiles of regular runners at matched speed, computed by this project
-    from the Fukuchi 2017 public dataset. They say how unusual a value is, not
-    that it is harmful.
+    Percentiles of healthy treadmill runners at matched speed, computed by
+    this project from public motion-capture data: the Running Injury Clinic
+    dataset (Ferber 2024), continued along the Fukuchi 2017 speed trend above
+    its fastest runners. They say how unusual a value is, not that it is
+    harmful.
 verdict:
-  likely: both signs at or above the likely percentile
-  possible: one sign at or above the likely percentile, or both at or above the possible percentile
+  likely: both signs at or above the likely percentile, with an entered treadmill speed
+  possible: one sign at or above the likely percentile, or both at or above the possible percentile; also the most that is claimed when speed is estimated from the video
   not_detected: neither condition met
   inconclusive: the clip failed the quality gate or too few landings were measured
 cues:
   - id: cadence_up
-    text: Try a slightly quicker step rhythm, about 5 percent more steps per minute at the same speed, using a metronome or a playlist at that tempo.
+    text: Try a slightly quicker step rhythm at the same speed, 5 to 10 percent more steps per minute, using a metronome app or a playlist at that tempo. Build up over a few runs; it can feel awkward at first.
     evidence_tier: B
-    citations: [heiderscheit2011]
+    citations: [heiderscheit2011, lieberman2015, anderson2022]
     when: [likely, possible]
+    target_pct: [5, 10]
+    # Not offered when step rate is already above this percentile of reference
+    # runners at every plausible speed: the evidence is for raising a runner's
+    # own preferred rate, and a still quicker rhythm was not studied from there.
+    skip_above_percentile: 90
   - id: land_under
     text: Think about your foot landing closer beneath your hips rather than reaching out in front.
     evidence_tier: C
     citations: [souza2016]
     when: [likely, possible]
   - id: recheck
-    text: Film again after a couple of weeks at the same treadmill speed and compare the numbers, since one clip is a single snapshot.
+    text: Film again after a few weeks at the same treadmill speed and camera position and compare the numbers, since one clip is a single snapshot.
     evidence_tier: C
     citations: []
     when: [likely, possible]
   - id: keep_going
-    text: Nothing in this clip points to overstriding, so there is no change to suggest for it.
+    text: Nothing in this clip points clearly to overstriding, so there is no landing change to suggest from it. This check covers overstriding only, not the rest of your running form.
     evidence_tier: C
     citations: []
     when: [not_detected]
@@ -76,4 +130,9 @@ citations:
   souza2016: "Souza RB. An evidence-based videotaped running biomechanics analysis. Phys Med Rehabil Clin N Am. 2016;27(1):217-236. doi:10.1016/j.pmr.2015.08.006"
   heiderscheit2011: "Heiderscheit BC, et al. Effects of step rate manipulation on joint mechanics during running. Med Sci Sports Exerc. 2011;43(2):296-302. doi:10.1249/MSS.0b013e3181ebedf4"
   lieberman2015: "Lieberman DE, et al. Effects of stride frequency and foot position at landing on braking force, hip torque, impact peak force and the metabolic cost of running in humans. J Exp Biol. 2015;218:3406-3414. doi:10.1242/jeb.125500"
+  wille2014: "Wille CM, et al. Ability of sagittal kinematic variables to estimate ground reaction forces and joint kinetics in running. J Orthop Sports Phys Ther. 2014;44(10):825-830. doi:10.2519/jospt.2014.5367"
+  napier2018: "Napier C, et al. Kinetic risk factors of running-related injuries in female recreational runners. Scand J Med Sci Sports. 2018;28(10):2164-2172. doi:10.1111/sms.13228"
+  bramah2018: "Bramah C, et al. Is there a pathological gait associated with common soft tissue running injuries? Am J Sports Med. 2018;46(12):3023-3031. doi:10.1177/0363546518793657"
+  anderson2022: "Anderson LM, et al. What is the effect of changing running step rate on injury, performance and biomechanics? A systematic review and meta-analysis. Sports Med Open. 2022;8:112. doi:10.1186/s40798-022-00504-0"
+  ferber2024: "Ferber R, Brett A, Fukuchi RK, Hettinga B, Osis ST. A biomechanical dataset of 1,798 healthy and injured subjects during treadmill walking and running. Sci Data. 2024;11:1232. doi:10.1038/s41597-024-04011-7"
   fukuchi2017: "Fukuchi RK, Fukuchi CA, Duarte M. A public dataset of running biomechanics and the effects of running speed on lower extremity kinematics and kinetics. PeerJ. 2017;5:e3298. doi:10.7717/peerj.3298"

@@ -14,6 +14,9 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+# Only for the scripts that rebuild the reference tables or validate against the research datasets
+# (scripts/build_reference_ric.py needs inflate64; src/gaitcoach/riglet.py needs c3d and openpyxl).
+datasets = ["inflate64>=1.0", "c3d>=0.6", "openpyxl>=3.1"]
 
 [project.scripts]
 gaitcoach = "gaitcoach.cli:main"
@@ -27,3 +30,10 @@ packages = ["src/gaitcoach"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-q -rfEsxX"
+markers = [
+    "data: needs real files under data/ (cached pose, clips, Fukuchi 2017); skipped when absent",
+    "slow: takes more than a second or two (decodes real video); excluded from the fast tier",
+    "llm: needs a live Ollama server; skipped unless --run-llm or GAITCOACH_RUN_LLM=1",
+]
+xfail_strict = true
