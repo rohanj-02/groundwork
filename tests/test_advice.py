@@ -74,11 +74,13 @@ def test_supporting_sign_does_not_change_the_verdict():
 
 
 def test_cadence_target_is_relative_to_the_runner():
-    for name, target in (("very_low_cadence", (147, 154)), ("overstrider_entered", (160, 165))):       # from 140 and 150
-        rec = next(r for r in ev.findings_for(name)["advice"]["recommendation"] if r["id"] == "cadence_up")
-        assert (rec["target"]["low_spm"], rec["target"]["high_spm"]) == target
-    for name in ("step_rate_in_the_goal", "very_high_cadence"):
-        assert "cadence_up" not in [r["id"] for r in ev.findings_for(name)["advice"]["recommendation"]]
+    for name in ("very_low_cadence", "overstrider_entered"):
+        f = ev.findings_for(name)
+        c = f["summary"]["cadence_spm"]
+        rec = next(r for r in f["advice"]["recommendation"] if r["id"] == "cadence_up")
+        assert (rec["target"]["low_spm"], rec["target"]["high_spm"]) == (round(c * 1.05), round(c * 1.10))
+    rec_ids = [r["id"] for r in ev.findings_for("very_high_cadence")["advice"]["recommendation"]]
+    assert "cadence_up" not in rec_ids
 
 
 def test_estimated_speed_states_what_entering_it_changes():

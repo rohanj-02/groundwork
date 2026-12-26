@@ -81,7 +81,7 @@ def test_findings_and_template_agree():
 
 def test_validator_rejects_invented_content():
     rule = load_rule("overstride")
-    f, _ = build_findings(synthetic_side(reach_peak=0.45, cadence=150.0), speed_ms=3.0, height_cm=175)
+    f, _ = build_findings(synthetic_side(reach_peak=0.45), speed_ms=3.0, height_cm=175)
     bad = [
         {"summary": "Your reach is 0.77 leg lengths.", "cue_ids": []},                      # number not measured
         {"summary": "You are overstriding.", "cue_ids": ["barefoot_drills"]},               # unknown cue

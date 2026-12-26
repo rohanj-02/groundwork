@@ -509,11 +509,14 @@ def advice(findings: dict, rule: dict) -> dict:
             continue
         rec = {"id": c["id"], "text": c["text"], "evidence_tier": c["evidence_tier"], "citations": c["citations"]}
         if c["id"] == "cadence_up" and cad:
-            target = step_rate_target(sm["cadence_spm"])
-            if target is None:
+            skip = c.get("skip_above_percentile")
+            if cad["value"] > c.get("skip_above_spm", float("inf")) or (
+                    skip is not None and cad["placeable"] and cad["percentile_range"][0] >= skip):
                 continue
-            lo, hi = target
-            rec["target"] = {"measured_spm": cad["value"], "low_spm": lo, "high_spm": hi, "pct": c["target_pct"]}
+            p_lo, p_hi = c.get("target_pct", [5, 10])
+            c_now = sm["cadence_spm"]
+            lo, hi = step_rate_target(c_now) or (round(c_now * (1 + p_lo / 100)), round(c_now * (1 + p_hi / 100)))
+            rec["target"] = {"measured_spm": cad["value"], "low_spm": lo, "high_spm": hi, "pct": [p_lo, p_hi]}
             rec["target_text"] = (f"For you, that is about {lo} to {hi} steps per minute at the same speed (up "
                                   f"from {cad['value']} in this clip).")
         recs.append(rec)

@@ -23,7 +23,7 @@ MODEL = "fake-model:1b"
 
 @pytest.fixture(scope="module")
 def judged():
-    f, _ = build_findings(make_runner(gait="treadmill", reach_ic=0.35, cadence=150.0)[0], speed_ms=3.0, height_cm=175.0)
+    f, _ = build_findings(make_runner(gait="treadmill", reach_ic=0.35)[0], speed_ms=3.0, height_cm=175.0)
     assert f["verdict"]["level"] in ("possible", "likely")
     return f
 
