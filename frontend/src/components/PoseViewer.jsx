@@ -27,8 +27,10 @@ function floorOf(pose, meta) {
   return ys.length ? ys[Math.floor(ys.length * 0.02)] : -1.1;
 }
 
-/** A three.js replay of the tracked pose: the runner on a belt moving at the measured speed, landings marked. */
-export default function PoseViewer({ pose, beltSpeed }) {
+/** A three.js replay of the tracked pose: the runner on a belt moving at the measured speed, landings marked.
+ *  clock, if given, is a function returning the time in seconds to show. The page that passes it owns play, pause and
+ *  scrub (the demo page runs the replay from the video), and only the camera buttons are drawn here. */
+export default function PoseViewer({ pose, beltSpeed, clock = null }) {
   const mount = useRef(null);
   const api = useRef(null);
   const [playing, setPlaying] = useState(() => !reducedMotion());
@@ -165,13 +167,14 @@ export default function PoseViewer({ pose, beltSpeed }) {
     ro.observe(el);
     resize();
 
-    const clock = new THREE.Clock();
-    let raf = 0, shown = -1;
+    let raf = 0, shown = -1, then = performance.now();
     const L = live.current;
     function tick() {
       raf = requestAnimationFrame(tick);
-      const dt = Math.min(clock.getDelta(), 0.1);
-      if (L.seek != null) { L.t = L.seek; L.seek = null; }
+      const now = performance.now(), dt = Math.min((now - then) / 1000, 0.1);
+      then = now;
+      if (clock) L.t = clock();
+      else if (L.seek != null) { L.t = L.seek; L.seek = null; }
       else if (L.playing) L.t += dt * L.speed;
       const f = frameAt(L.t, pose.fps, n);
       stripes.position.x = -((((L.t * (beltSpeed || 0)) % STRIPE) + STRIPE) % STRIPE);
@@ -192,14 +195,14 @@ export default function PoseViewer({ pose, beltSpeed }) {
       renderer.domElement.remove();
       api.current = null;
     };
-  }, [pose, meta, marks, n, beltSpeed]);
+  }, [pose, meta, marks, n, beltSpeed, clock]);
 
   if (!pose || !meta || failed) {
     return (
       <div className="replay"><p className="empty">
         {failed ? "This browser could not start 3D graphics (WebGL), so the replay cannot be shown."
-          : !pose ? "No body tracking was saved for this analysis. Reports made before the replay existed have none; run the clip again to see it."
-            : "The runner's hips were never tracked in this clip, so there is nothing to replay."}
+          : !pose ? "No body tracking was saved for this analysis. Reports from before the replay do not have it. Run the clip again to see it."
+            : "The runner's hips were not tracked in this clip, so there is nothing to replay."}
       </p></div>
     );
   }
@@ -216,7 +219,7 @@ export default function PoseViewer({ pose, beltSpeed }) {
         <div className="help">Drag to turn the view</div>
       </div>
       <div className="controls">
-        <button type="button" className="play" onClick={() => setPlaying((p) => !p)} aria-label={playing ? "Pause the replay" : "Play the replay"}>
+        {!clock && <><button type="button" className="play" onClick={() => setPlaying((p) => !p)} aria-label={playing ? "Pause the replay" : "Play the replay"}>
           {playing ? "Pause" : "Play"}
         </button>
         <div className="timeline">
@@ -232,19 +235,19 @@ export default function PoseViewer({ pose, beltSpeed }) {
           {SPEEDS.map((s) => (
             <button key={s} type="button" aria-pressed={speed === s} onClick={() => setSpeed(s)}>{s === 1 ? "Real time" : `${s}×`}</button>
           ))}
-        </span>
+        </span></>}
         <span className="group" aria-label="Camera">
           {Object.entries(VIEWS).map(([k, v]) => (
             <button key={k} type="button" aria-pressed={view === k} onClick={() => { setView(k); api.current?.view(k); }}>{v.label}</button>
           ))}
         </span>
       </div>
-      <div className="key">
+      {!clock && <div className="key">
         <span style={{ "--c": COLOR.left }}>leg the pose model labels left</span>
         <span style={{ "--c": COLOR.right }}>labelled right (it sometimes swaps them; the analysis does not rely on these labels)</span>
         <span style={{ "--c": COLOR.reach }}>foot ahead of hip at each landing</span>
         <span>{(frame / pose.fps).toFixed(2)} s of {(n / pose.fps).toFixed(1)} s</span>
-      </div>
+      </div>}
     </div>
   );
 }

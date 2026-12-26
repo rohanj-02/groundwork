@@ -38,10 +38,10 @@ export async function pollJob(id, { fetchImpl = fetch, onStage = () => {}, delay
     try {
       r = await fetchImpl(`/api/jobs/${id}`);
     } catch {
-      throw new Error("Lost contact with the gaitcoach server.");
+      throw new Error("Lost connection to the gaitcoach server.");
     }
     if (r.status === 404) {
-      throw new Error("This analysis is no longer available: the server may have been restarted before it finished. Run it again.");
+      throw new Error("This analysis is no longer available. The server may have restarted before it finished. Run it again.");
     }
     const j = await r.json();
     if (j.status === "done") return j;
@@ -54,7 +54,7 @@ export async function pollJob(id, { fetchImpl = fetch, onStage = () => {}, delay
 export async function fetchPose(id, fetchImpl = fetch) {
   const r = await fetchImpl(`/api/jobs/${id}/pose`);
   if (r.status === 404) return null;
-  if (!r.ok) throw new Error("The body tracking for this analysis could not be loaded.");
+  if (!r.ok) throw new Error("Could not load body tracking for this analysis.");
   return r.json();
 }
 

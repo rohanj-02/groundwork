@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from . import limits
-from .feedback import DEFAULT_HEIGHT_CM, LEVEL_TEXT, NOT_MEDICAL, pct_short
+from .feedback import DEFAULT_HEIGHT_CM, LEVEL_TEXT, pct_short
 
 _CITE_SHORT = re.compile(r"^([A-Z][A-Za-z'-]+)[^.]*?\.\s.*?(\d{4})")
 
@@ -56,7 +56,7 @@ def report_md(f: dict) -> str:
                 steps.append(c["text"])
         lines += ["## What to do next", ""] + [f"{i}. {s}" for i, s in enumerate(steps, 1)] + [""]
         lines += ["## Sources used by this check", ""] + [f"- {c}" for c in cites.values()]
-        lines += ["", f"_{NOT_MEDICAL}_", ""]
+        lines.append("")
         return "\n".join(lines)
 
     # 1. observation
@@ -107,7 +107,7 @@ def report_md(f: dict) -> str:
     if adv.get("what_would_change"):
         lines.append("- What entering more details would change: " + " ".join(adv["what_would_change"]))
     for n in v["notes"] + f["quality"]["warnings"]:
-        if adv.get("what_would_change") and n.startswith("The result depends on running speed"):
+        if adv.get("what_would_change") and n.startswith("Your speed is uncertain in this clip"):
             continue                                              # said more concretely just above
         lines.append(f"- Note: {n}")
     lines += [f"- Limit: {x}" for x in conf["limits"]]
@@ -121,7 +121,7 @@ def report_md(f: dict) -> str:
     tiers = f["rule"].get("tiers") or {}
     if tiers:
         lines += ["", "Evidence tiers: " + " ".join(f"{k}: {t}" for k, t in tiers.items())]
-    lines += ["", f"_{f['rule']['thresholds_note']} {NOT_MEDICAL}_", ""]
+    lines += ["", f"_{f['rule']['thresholds_note']}_", ""]
     return "\n".join(lines)
 
 

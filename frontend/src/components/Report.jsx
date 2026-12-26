@@ -7,7 +7,6 @@ const TIERS = {
   C: "A coaching heuristic or expert opinion; shown as information.",
 };
 const OLD_HEAD = /^(Overstriding is (likely|possible) in this clip[^.]*\.|No overstriding was detected in this clip\.|This clip could not be judged( for overstriding)?\.)\s*/;
-const NOT_MEDICAL = "This is a description of one clip, not medical advice.";
 
 const tierTitle = (f, t) => `Evidence tier ${t}: ${((f.rule && f.rule.tiers) || TIERS)[t] || ""}`;
 
@@ -61,7 +60,7 @@ function StepChart({ f }) {
   );
 }
 
-function SignRow({ f, v, s, e, info }) {
+export function SignRow({ f, v, s, e, info }) {
   const legs = Object.entries(s.by_leg || {}).map(([k, o]) => `${k} ${fmt(o.median, s.unit)}`).join(", ");
   const note = (f.rule.signs || {})[s.id] || { evidence_note: "" };
   return (
@@ -76,7 +75,7 @@ function SignRow({ f, v, s, e, info }) {
       </div>
       <div><RangeBar s={s} v={v} info={info} /></div>
       <details>
-        <summary>How this is measured and what supports it</summary>
+        <summary>How this is measured and the evidence</summary>
         <p>{s.definition}</p>
         <p>{note.evidence_note}</p>
         <p>Dot: the median of your {s.n} landings. Bar through it: the middle half of your landings. Shaded band: reference runners at the same speed.</p>
@@ -85,7 +84,7 @@ function SignRow({ f, v, s, e, info }) {
   );
 }
 
-function Verdict({ f }) {
+export function Verdict({ f }) {
   const lv = LEVEL[f.verdict.level];
   const sents = sentencesWithSources(f.feedback);
   const conf = f.advice && f.advice.confidence && f.advice.confidence.level;
@@ -112,10 +111,22 @@ function Verdict({ f }) {
   );
 }
 
+export function Cues({ f }) {
+  const recs = f.advice ? Object.fromEntries(f.advice.recommendation.map((r) => [r.id, r])) : {};
+  return (
+    <ol className="cues">{f.feedback.cues.map((c) => (
+      <li key={c.id}><div>{c.text}
+        {recs[c.id] && recs[c.id].target_text && <span className="target">{recs[c.id].target_text}</span>}
+        <span className="tier" title={tierTitle(f, c.evidence_tier)}>tier {c.evidence_tier}</span>
+        {c.citations.length > 0 && <div className="cite">{citeShort(f, c.citations)}</div>}
+      </div></li>))}</ol>
+  );
+}
+
 function Replay({ f, pose }) {
   return (
     <section className="section">
-      <h3>Your run, replayed in 3D</h3>
+      <h3>3D replay</h3>
       <PoseViewer pose={pose} beltSpeed={f.speed ? f.speed.ll_per_s : 0} />
       <p className="legend">The body landmarks tracked in every frame, on a belt moving at the {f.speed && f.speed.speed_ms ? "entered" : "measured"} speed.
         One side-on camera cannot measure depth, so the left and right limbs are drawn a fixed distance apart; every measurement in this report is taken from the side view.</p>
@@ -135,22 +146,20 @@ export default function Report({ f, job, pose }) {
         <section className="section"><h3>What to do next</h3>
           <ol className="cues">{steps.map((s) => <li key={s}><div>{s}</div></li>)}</ol></section>
         {pose && <Replay f={f} pose={pose} />}
-        <section className="section method"><p>{NOT_MEDICAL}</p></section>
       </div>
     );
   }
   const ev = (id) => (a ? a.evidence.find((e) => e.id === id) : null);
   const sm = f.summary, cad = ev("cadence"), cr = sm.cadence_reference;
   const speed = speedTile(f), stride = strideTile(f);
-  const recs = a ? Object.fromEntries(a.recommendation.map((r) => [r.id, r])) : {};
-  const notes = [...v.notes, ...f.quality.warnings].filter((n) => !(a && a.what_would_change.length && n.startsWith("The result depends on running speed")));
+  const notes = [...v.notes, ...f.quality.warnings].filter((n) => !(a && a.what_would_change.length && n.startsWith("Your speed is uncertain in this clip")));
   const tiers = (f.rule && f.rule.tiers) || TIERS;
   return (
     <div>
       <Verdict f={f} />
       <Replay f={f} pose={pose} />
       {f.key_frames && f.key_frames.length > 0 && (
-        <section className="section"><h3>Your landings, frame by frame</h3>
+        <section className="section"><h3>Landings frame by frame</h3>
           <div className="film">{f.key_frames.map((k) => (
             <figure key={k.file}>
               <img src={`/jobs/${job}/${k.file}`} alt={`Frame at landing ${k.step + 1}, foot ${k.reach_ic.toFixed(2)} leg lengths ahead of the hip`} loading="lazy" />
@@ -182,12 +191,7 @@ export default function Report({ f, job, pose }) {
       {a && <section className="section"><h3>What it might mean</h3><p className="prose">{a.interpretation}</p></section>}
       {f.feedback.cues.length > 0 && (
         <section className="section"><h3>What to try</h3>
-          <ol className="cues">{f.feedback.cues.map((c) => (
-            <li key={c.id}><div>{c.text}
-              {recs[c.id] && recs[c.id].target_text && <span className="target">{recs[c.id].target_text}</span>}
-              <span className="tier" title={tierTitle(f, c.evidence_tier)}>tier {c.evidence_tier}</span>
-              {c.citations.length > 0 && <div className="cite">{citeShort(f, c.citations)}</div>}
-            </div></li>))}</ol>
+          <Cues f={f} />
         </section>
       )}
       {a ? (
@@ -197,7 +201,7 @@ export default function Report({ f, job, pose }) {
             {a.confidence.factors.filter((x) => x.lowers).map((x) => <li key={x.text}>{x.text}</li>)}
             {a.confidence.factors.filter((x) => !x.lowers).map((x) => <li key={x.text} className="ok">{x.text}</li>)}
           </ul>
-          {a.what_would_change.length > 0 && <p className="prose"><b>What entering more details would change.</b> {a.what_would_change.join(" ")}</p>}
+          {a.what_would_change.length > 0 && <p className="prose"><b>What more details would change.</b> {a.what_would_change.join(" ")}</p>}
           {notes.length > 0 && <ul className="notes">{notes.map((x) => <li key={x}>{x}</li>)}</ul>}
           <ul className="notes">{a.confidence.limits.map((x) => <li key={x}>{x}</li>)}</ul>
         </section>
@@ -208,7 +212,6 @@ export default function Report({ f, job, pose }) {
         <p>{f.rule.thresholds_note}</p>
         <ul>{Object.values(f.rule.citations).map((c) => <li key={c}>{c}</li>)}</ul>
         <p>Evidence tiers: {Object.entries(tiers).map(([k, d]) => `${k}: ${d}`).join(" ")}</p>
-        <p>{NOT_MEDICAL}</p>
       </details></section>
     </div>
   );

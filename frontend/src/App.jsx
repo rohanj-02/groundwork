@@ -7,8 +7,8 @@ function Welcome() {
   return (
     <div className="welcome">
       <div>
-        <h2>Are you landing too far in front of yourself?</h2>
-        <p>Choose a side-view treadmill clip. The report shows where your foot lands relative to your hips, how your shin is angled just after landing, and how both compare with treadmill runners at the same speed, with a 3D replay of your run. If the clip is not good enough to tell, it says so instead of guessing.</p>
+        <h2>Check if you land too far ahead</h2>
+        <p>Choose a side-view treadmill clip. The report shows where your foot lands relative to your hips, your shin angle just after landing, how both compare with treadmill runners at the same speed, and a 3D replay of your run. If the clip is not good enough to tell, it says so and does not guess.</p>
       </div>
       <svg viewBox="0 0 240 260" role="img" aria-label="Diagram: a vertical line through the hip, and the horizontal distance from that line to the ankle of the landing foot">
         <line x1="104" y1="40" x2="104" y2="236" stroke="var(--muted)" strokeDasharray="4 4" />
@@ -65,7 +65,7 @@ export default function App() {
     <>
       <header className="top">
         <h1>groundwork</h1>
-        <p>Running form from one treadmill video, measured against real runners, with sources.</p>
+        <p>Measure running form from one treadmill video against real runners, with sources.</p>
       </header>
       <main className="layout">
         <Controls samples={samples} busy={busy}

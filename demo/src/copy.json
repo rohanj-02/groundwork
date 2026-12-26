@@ -1,0 +1,131 @@
+{
+  "meta": {
+    "title": "groundwork: overstriding check from a treadmill video",
+    "description": "Four side-view treadmill clips with the app's results: a 3D replay, each landing, how far the foot lands ahead of the hip, and the verdict.",
+    "previewAlt": "App result for one clip: overstriding is possible, with a 3D replay paused at a landing",
+    "noScript": "This page needs JavaScript to show the clips and results. See the project at"
+  },
+  "header": {
+    "name": "groundwork",
+    "code": "Code on GitHub"
+  },
+  "intro": {
+    "lead": "groundwork is a local pipeline that checks for overstriding from a side-view treadmill phone video. It tracks body pose, finds each landing, and measures how far the foot lands ahead of the hip. Then it compares the result with 327 healthy runners, adjusted for speed.",
+    "overstriding": "Overstriding means landing with the foot too far ahead of the hips, so each step acts a bit like a brake.",
+    "saved": "These are saved results from the app. To analyse your own video, run it locally. [Setup is in the repo](repo)."
+  },
+  "picker": {
+    "heading": "Pick a clip",
+    "groupLabel": "Clips",
+    "speed": "{mph} mph",
+    "verdict": "App verdict: {verdict}",
+    "names": "Clip names are the author's description of each run. The verdict comes from the app.",
+    "loading": "Loading clip",
+    "loadError": "Could not load the result for this clip. Reload the page to try again."
+  },
+  "stage": {
+    "videoLabel": "{clip}, analysed clip",
+    "videoError": "Could not play the video in this browser.",
+    "tracking": "Tracking",
+    "play": "Play",
+    "pause": "Pause",
+    "timelineLabel": "Position in the clip",
+    "timelineValue": "{seconds} seconds",
+    "speedLabel": "Playback speed",
+    "slow": "{rate}×",
+    "realTime": "Real time",
+    "jumpLabel": "Jump to a landing",
+    "previous": "Previous landing",
+    "next": "Next landing",
+    "landing": "Landing {number}, {side}: **{distance} leg lengths** ahead of the hip",
+    "landingNoSide": "Landing {number}: **{distance} leg lengths** ahead of the hip",
+    "left": "left",
+    "right": "right",
+    "beforeFirst": "Before the first landing",
+    "keyLeft": "leg the pose model labels left",
+    "keyRight": "leg it labels right",
+    "keyDistance": "foot ahead of hip at landing",
+    "time": "{seconds} s of {total} s"
+  },
+  "result": {
+    "label": "Result",
+    "place": "{percentile} of reference runners at this speed",
+    "stepRate": "Step rate",
+    "stepRateUnit": "per minute",
+    "stepRatePlaced": "reference runners: {low} to {high} at this speed; not used in the verdict",
+    "stepRateNotPlaced": "not used in the verdict"
+  },
+  "photos": {
+    "heading": "Landing photos",
+    "caption": "Landing {number}, {seconds} s",
+    "select": "Show landing {number} in the video",
+    "alt": "Landing {number}: foot {distance} leg lengths ahead of the hip",
+    "legend": "The six landings closest to the clip's median. White is a vertical line through the hip, teal is the landing leg, and amber is how far the ankle is ahead of the hip, in leg lengths. Select a photo to see that landing in the video."
+  },
+  "next": {
+    "heading": "What to try next",
+    "legend": "The verdict text and these suggestions come from the app. They are written to the runner in the clip. Tier B: {tierB} Tier C: {tierC}"
+  },
+  "how": {
+    "heading": "How it works on this clip",
+    "track": {
+      "heading": "Track the body",
+      "text": "MediaPipe finds the runner's joints in every frame. A quality check then decides if the clip can be judged. If the camera angle is wrong, there are too few landings, or tracking is poor, the app refuses the clip and gives steps to re-film.",
+      "tracked": "Runner tracked",
+      "usable": "Legs usable",
+      "frames": "{count} of {total} frames",
+      "rate": "Frame rate",
+      "rateValue": "{fps} per second",
+      "check": "Quality check",
+      "passed": "passed",
+      "refused": "refused"
+    },
+    "find": {
+      "heading": "Find each landing",
+      "text": "The app finds landings from whichever foot is furthest forward. That way, left/right swaps from the pose tracker do not break landing detection. The foot touches down about 30 ms after reaching its furthest forward point.",
+      "clip": "This clip has **{landings} landings** in {seconds} seconds.",
+      "chartLanding": "landing {number}",
+      "chartTime": "{seconds} s",
+      "chartAlt": "Distance of the front foot ahead of the hip over {seconds} seconds. It peaks once per step, and a landing is marked just after each peak.",
+      "chartLegend": "How far the front foot is ahead of the hip, in leg lengths. Small dots are video frames and amber marks the landings."
+    },
+    "measure": {
+      "heading": "Measure foot ahead of hip and shin angle",
+      "text": "Foot ahead of hip is the horizontal distance from hip to ankle at landing, divided by leg length. Shin angle is the shin's angle from vertical 30 ms later. Positive means the ankle is ahead of the knee.",
+      "columnLanding": "Landing {number}",
+      "columnMedian": "Median of {landings}",
+      "rowDistance": "Foot ahead of hip",
+      "rowAngle": "Shin angle",
+      "distance": "**{value}** leg lengths",
+      "photoAlt": "Landing {number}, with a vertical line through the hip and an arrow to the ankle"
+    },
+    "compare": {
+      "heading": "Compare with 327 healthy runners, adjusted for speed",
+      "text": "The app compares both medians against motion-capture data from treadmill runners. For this clip, it uses {kmh} km/h ({mph} mph), the speed entered."
+    },
+    "verdict": {
+      "heading": "Give the verdict",
+      "text": "If one measurement stands out, or both are fairly high, overstriding is {possible}. If both stand out and the treadmill speed was entered, it is {likely}. Fairly high starts at the {possibleLimit} percentile. Standing out starts at the {likelyLimit}.",
+      "standsOut": "stands out",
+      "fairlyHigh": "fairly high",
+      "notHigh": "not high",
+      "value": "{percentile}: **{standing}**",
+      "bothStandOut": "In this clip, both stand out and the treadmill speed was entered, so the verdict is {verdict}.",
+      "oneStandsOut": "In this clip, one stands out, so the verdict is {verdict}.",
+      "bothFairlyHigh": "In this clip, both are fairly high, so the verdict is {verdict}.",
+      "oneFairlyHigh": "In this clip, only one is fairly high and neither stands out, so the verdict is {verdict}.",
+      "neither": "In this clip, neither is fairly high, so the verdict is {verdict}."
+    },
+    "depth": "One side-on camera cannot measure depth, so the replay draws the left and right limbs a fixed distance apart. Every measurement comes from the side view."
+  },
+  "notes": {
+    "heading": "Notes and credits",
+    "limits": "Mild cases are harder than clear ones. A tilted camera can change a close result.",
+    "clips": "The two YT clips are from [a demo of both styles](coachVideo) by running coach Fredrik Zillén, used with permission for non-commercial use. After analysis, the two personal clips were cropped and part of the background in one was blurred.",
+    "data": "Reference data comes from the [Running Injury Clinic Kinematic Dataset](clinicData) (Ferber et al. 2024) and [Fukuchi et al. 2017](fukuchiData), both CC BY 4.0."
+  },
+  "footer": {
+    "code": "groundwork on GitHub",
+    "site": "rohan-jain.com"
+  }
+}

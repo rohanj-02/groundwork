@@ -1,8 +1,7 @@
 """cli.py: report_md renders every kind of findings; `main` runs analyze/serve without MediaPipe or a port.
 
 report wording belongs to another agent, so these tests check structure: the report renders,
-mentions the clip, carries reasons / cues / sources, has no NaN, and ends with the
-"not medical advice" line.
+mentions the clip, carries reasons / cues / sources, has no NaN, and has no disclaimer line.
 """
 from __future__ import annotations
 
@@ -47,7 +46,7 @@ def test_report_renders_for_every_kind_of_clip(case):
     md = cli.report_md(f)
     assert isinstance(md, str) and md.startswith("# ")
     assert f["video"] in md.splitlines()[0]
-    assert "not medical advice" in md.lower()
+    assert "medical" not in md.lower()
     assert not re.search(r"\b(nan|inf|None|null)\b", md, flags=re.I)
     assert f["feedback"]["summary"] in md
 
@@ -109,7 +108,7 @@ def test_main_analyze_writes_findings_and_report(tmp_path, fake_extract, capsys)
         f = json.loads((d / "findings.json").read_text())
         assert f["quality"]["ok"] and f["speed"]["speed_ms"] == 3.0
         report = (d / "report.md").read_text()
-        assert "not medical advice" in report.lower()
+        assert f["feedback"]["summary"] in report and "medical" not in report.lower()
     out = capsys.readouterr().out
     assert "[a.mp4]" in out and "[b.mov]" in out and "report.md" in out
     # stderr is silenced during extraction and must be restored afterwards

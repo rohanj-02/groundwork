@@ -2,6 +2,8 @@
 
 Local pipeline that checks for overstriding from a side-view treadmill phone video. It tracks body pose, finds each landing, measures how far the foot lands ahead of the hip, and compares the result with 327 healthy runners, adjusted for speed. Low-quality clips are rejected with a reason.
 
+**[Open the demo](https://pages.rohan-jain.com/groundwork/)** for results on four clips.
+
 <table>
 <tr>
 <td width="38%"><img src="docs/media/landing_7.5mph.jpg" alt="A runner on a treadmill at the moment of landing, with a vertical line through the hip and an arrow to the ankle"></td>
@@ -52,7 +54,7 @@ Built with Python, MediaPipe, NumPy, and SciPy, with a React and three.js fronte
 
 Landing timing matches force-plate data on average: in an independent dataset, the foot touches down about 30 ms after reaching its furthest forward point, which is the delay the app uses. On a running coach's [demo of both styles](https://www.youtube.com/watch?v=xWbk3wIn-OU) with the same runner at the same pace, groundwork returns *not detected* where the coach shows no overstriding and *likely* where the coach says they overstride.
 
-This is a research prototype and has not been clinically tested. Mild cases are harder than clear ones, and a tilted camera can change a close result.
+Mild cases are harder than clear ones, and a tilted camera can change a close result.
 
 ## Try it
 
@@ -93,6 +95,6 @@ Reference data comes from the [Running Injury Clinic Kinematic Dataset](https://
 (Ferber et al. 2024) and [Fukuchi et al. 2017](https://doi.org/10.6084/m9.figshare.4543435), both CC BY 4.0. Sample clips are
 from [Arellano et al. 2015](https://doi.org/10.1371/journal.pone.0115637), CC BY 4.0.
 
-Groundwork describes one video clip. It isn't medical advice, so if something hurts, see a clinician.
+The two YouTube clips in the demo are by running coach Fredrik Zillén, with permission for non-commercial use.
 
-**Licence:** TODO(Rohan): no licence has been chosen for the code yet.
+**Licence:** code is under the [MIT licence](LICENSE), which does not cover the demo videos. The datasets and pose model keep [their own licences](docs/datasets/README.md).

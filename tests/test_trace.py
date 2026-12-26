@@ -1548,12 +1548,12 @@ def test_a_shin_angle_keeps_its_direction(text, ok, rule):
 @pytest.mark.parametrize("reach, fps, speed, height, fid, start, level", [
     (0.28, 60.0, None, None, "interpretation", "Your foot-ahead distance is somewhat higher", None),
     (0.28, 60.0, 3.0, 175.0, "interpretation", "Your foot-ahead distance is somewhat higher", None),
-    (0.28, 60.0, None, None, "change.1", "Across that range", None),
-    (0.45, 60.0, None, None, "change.1", "Across that range", None),
-    (0.45, 60.0, None, None, "change.1", "Entering the treadmill speed", None),
+    (0.28, 60.0, None, None, "change.1", "Across that speed range", None),
+    (0.45, 60.0, None, None, "change.1", "Across that speed range", None),
+    (0.45, 60.0, None, None, "change.1", "Enter your treadmill speed", None),
     # speed entered, height not, ends that differ: 'the reading could be "X" or "Y"' (cycle 4, finding 8)
-    (0.26, 30.0, 2.5, None, "change.1", "within the current range", "not_detected"),
-    (0.39, 30.0, 3.0, None, "change.1", "within the current range", "possible"),
+    (0.26, 30.0, 2.5, None, "change.1", "Within the current range", "not_detected"),
+    (0.39, 30.0, 3.0, None, "change.1", "Within the current range", "possible"),
     # a shin sentence whose reference labels ("25th to 75th") every sign holds: credited to the shin, so its "lower
     # than most" is not read as the foot's (cycle 4, finding 2)
     (0.30, 30.0, 4.0, 175.0, "shin", "reference runners at this speed", "not_detected"),

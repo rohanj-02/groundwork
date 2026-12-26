@@ -210,11 +210,11 @@ async function start(url,body){$('formerr').hidden=true;$('go').disabled=true;sh
   try{const r=await fetch(url,{method:'POST',body});const j=await r.json();if(!r.ok)return fail(j.error||'The server refused the request.');history.replaceState(null,'','#job='+j.job);poll(j.job);}
   catch(e){fail('Could not reach the gaitcoach server.');}}
 async function poll(id){try{const r=await fetch('/api/jobs/'+id);
-  if(r.status===404){history.replaceState(null,'',location.pathname);return fail('This analysis is no longer available: the server may have been restarted before it finished. Run it again.');}
+  if(r.status===404){history.replaceState(null,'',location.pathname);return fail('This analysis is no longer available. The server may have restarted before it finished. Run it again.');}
   const j=await r.json();
   if(j.status==='done'){render(j.findings,id);$('go').disabled=!file;return;}
   if(j.status==='error')return fail(j.error);
-  $('busymsg').textContent=j.stage||'Working';setTimeout(()=>poll(id),700);}catch(e){fail('Lost contact with the gaitcoach server.');}}
+  $('busymsg').textContent=j.stage||'Working';setTimeout(()=>poll(id),700);}catch(e){fail('Lost connection to the gaitcoach server.');}}
 $('go').onclick=()=>{if(!file)return;const q=params();q.set('name',file.name);start('/api/analyze?'+q,file);};
 fetch('/api/samples').then(r=>r.json()).then(j=>{if(!j.samples.length)return;$('samplescard').hidden=false;
   for(const s of j.samples)$('samples').append(h('button',{class:'chip',type:'button'},s.replace(/\.[^.]+$/,'')))
@@ -266,7 +266,7 @@ function signCard(f,v,s,e,info){const legs=Object.entries(s.by_leg||{}).map(([k,
       h('div',{class:'pct'},ord(s.percentile)+' at your speed'),
       e&&e.reading?h('div',{class:'pct'},e.reading):null,legs&&h('div',{class:'pct'},legs)),
     h('div',{},rangeBar(s,v,info)),
-    h('details',{},h('summary',{},'How this is measured and what supports it'),h('p',{},s.definition),h('p',{},note.evidence_note),
+    h('details',{},h('summary',{},'How this is measured and the evidence'),h('p',{},s.definition),h('p',{},note.evidence_note),
       h('p',{},`Dot: the median of your ${s.n} landings. Bar through it: the middle half of your landings. Shaded band: reference runners at the same speed.`)));}
 function render(f,job){const v=f.verdict,[kick,head,cv]=LEVEL[v.level],R=$('report');const out=[];const a=f.advice||null;
   const summary=f.feedback.summary.replace(OLD_HEAD,'');
@@ -279,7 +279,6 @@ function render(f,job){const v=f.verdict,[kick,head,cv]=LEVEL[v.level],R=$('repo
     out.push(h('section',{},h('h2',{},'Why this clip could not be judged'),h('ul',{class:'reasons'},f.quality.reasons.map(r=>h('li',{},r)))));
     const steps=a?a.recommendation.map(r=>r.text):f.feedback.cues.map(c=>c.text);
     out.push(h('section',{},h('h2',{},'What to do next'),h('ol',{class:'cues'},steps.map(s=>h('li',{},h('div',{},s))))));
-    out.push(h('section',{class:'method'},h('p',{},'This is a description of one clip, not medical advice.')));
     R.replaceChildren(...out);show('report');window.scrollTo({top:0,behavior:'smooth'});return;}
   if(f.key_frames&&f.key_frames.length)out.push(h('section',{},h('h2',{},'Your landings'),
     h('div',{class:'film'},f.key_frames.map(k=>h('figure',{},h('img',{src:`/jobs/${job}/${k.file}`,alt:`Frame at landing ${k.step+1}, foot ${k.reach_ic.toFixed(2)} leg lengths ahead of the hip`,loading:'lazy'}),
@@ -308,11 +307,11 @@ function render(f,job){const v=f.verdict,[kick,head,cv]=LEVEL[v.level],R=$('repo
     h('li',{},h('div',{},c.text,recs[c.id]&&recs[c.id].target_text?h('span',{class:'target'},recs[c.id].target_text):null,
       h('span',{class:'tier',title:tierTitle(f,c.evidence_tier)},'tier '+c.evidence_tier),
       c.citations.length?h('div',{class:'cite'},citeShort(f,c.citations)):null))))));
-  const notes=[...v.notes,...f.quality.warnings].filter(n=>!(a&&a.what_would_change.length&&n.startsWith('The result depends on running speed')));
+  const notes=[...v.notes,...f.quality.warnings].filter(n=>!(a&&a.what_would_change.length&&n.startsWith('Your speed is uncertain in this clip')));
   if(a){const c=a.confidence;
     out.push(h('section',{},h('h2',{},'How sure is this'),h('p',{class:'prose'},h('b',{},'Confidence: '+c.level+'. '),c.text),
       h('ul',{class:'factors'},[...c.factors.filter(x=>x.lowers).map(x=>h('li',{},x.text)),...c.factors.filter(x=>!x.lowers).map(x=>h('li',{class:'ok'},x.text))]),
-      a.what_would_change.length?h('p',{class:'prose',style:{marginTop:'12px'}},h('b',{},'What entering more details would change. '),a.what_would_change.join(' ')):null,
+      a.what_would_change.length?h('p',{class:'prose',style:{marginTop:'12px'}},h('b',{},'What more details would change. '),a.what_would_change.join(' ')):null,
       notes.length?h('ul',{class:'notes'},notes.map(n=>h('li',{},n))):null,
       h('ul',{class:'notes'},c.limits.map(n=>h('li',{},n)))));}
   else if(notes.length)out.push(h('section',{},h('h2',{},'Caveats for this clip'),h('ul',{class:'notes'},notes.map(n=>h('li',{},n)))));
@@ -320,8 +319,7 @@ function render(f,job){const v=f.verdict,[kick,head,cv]=LEVEL[v.level],R=$('repo
   out.push(h('section',{class:'method'},h('details',{},h('summary',{},'Method and sources'),
     h('p',{},f.rule.thresholds_note),h('p',{},'Reference: '+refText(f)),
     h('ul',{},Object.values(f.rule.citations).map(c=>h('li',{},c))),
-    h('p',{},'Evidence tiers: '+Object.entries(tiers).map(([k,d])=>k+': '+d).join(' ')),
-    h('p',{},'This is a description of one clip, not medical advice.'))));
+    h('p',{},'Evidence tiers: '+Object.entries(tiers).map(([k,d])=>k+': '+d).join(' ')))));
   R.replaceChildren(...out);show('report');window.scrollTo({top:0,behavior:'smooth'});}
 </script>
 </body>

@@ -1,42 +1,39 @@
-# sentences: 8200
+# sentences: 8225
 # count	level	fact	sentence (numbers as N)	why rejected
 65	inconclusive	confidence	Not applicable: the clip was not judged.	sentence N does not state any fact it cites (confidence)
 37	inconclusive	refused.1	Overstriding can only be judged from the side.	summary judges overstriding on a clip that could not be judged
 2	inconclusive	refused.2	Overstriding can only be judged from the side.	summary judges overstriding on a clip that could not be judged
-13	likely	confidence	Filmed at N frames per second.	sentence N does not state any fact it cites (confidence)
-12	likely	confidence	Filmed at N frames per second;	sentence N does not state any fact it cites (confidence)
+25	likely	confidence	Filmed at N frames per second.	sentence N does not state any fact it cites (confidence)
 25	likely	confidence	N landings were measured.	sentence N does not state any fact it cites (reach, confidence)
-25	likely	confidence	The reading is the same across the middle half of your landings.	sentence N does not state any fact it cites (confidence)
-12	likely	confidence	Your height was assumed to be N cm;	sentence N does not state any fact it cites (speed, confidence)
-4	likely	interpretation	typical N to N), which fits the overstriding pattern.	summary says the tibia_lr sign is usual, but it stands out
+25	likely	confidence	The reading stays the same across the middle half of your landings.	sentence N does not state any fact it cites (confidence)
+12	likely	confidence	Your height was assumed to be N cm.	sentence N does not state any fact it cites (speed, confidence)
 25	likely	knee	information only, not used in the verdict.	sentence N does not state any fact it cites (knee)
 25	likely	step_rate	This is context, not a fault.	sentence N does not state any fact it cites (step_rate)
 25	likely	stride	Context only, not used in the verdict.	sentence N does not state any fact it cites (stride)
-41	not_detected	confidence	Filmed at N frames per second.	sentence N does not state any fact it cites (confidence)
-37	not_detected	confidence	Filmed at N frames per second;	sentence N does not state any fact it cites (confidence)
+78	not_detected	confidence	Filmed at N frames per second.	sentence N does not state any fact it cites (confidence)
 78	not_detected	confidence	N landings were measured.	sentence N does not state any fact it cites (reach, confidence)
-72	not_detected	confidence	The reading is the same across the middle half of your landings.	sentence N does not state any fact it cites (confidence)
-26	not_detected	confidence	Your height was assumed to be N cm;	sentence N does not state any fact it cites (speed, confidence)
-78	not_detected	interpretation	a straighter knee is what usually goes with overstriding.	summary contradicts the verdict (implies overstriding)
+72	not_detected	confidence	The reading stays the same across the middle half of your landings.	sentence N does not state any fact it cites (confidence)
+26	not_detected	confidence	Your height was assumed to be N cm.	sentence N does not state any fact it cites (speed, confidence)
+6	not_detected	confidence	Your landings varied.	sentence N does not state any fact it cites (confidence)
+78	not_detected	interpretation	Overstriding usually comes with a straighter knee.	summary contradicts the verdict (implies overstriding)
 78	not_detected	knee	information only, not used in the verdict.	sentence N does not state any fact it cites (knee)
-78	not_detected	knee	reference runners at this speed N to N (Nth to Nth percentile), so yours is above the Nth percentile: more bent than most reference runners (the opposite of the overstriding pattern);	summary contradicts the verdict (implies overstriding)
+78	not_detected	knee	reference runners at this speed N to N (Nth to Nth percentile), so yours is above the Nth percentile: more bent than most reference runners (the opposite of overstriding);	summary contradicts the verdict (implies overstriding)
+7	not_detected	note.1	Your speed is uncertain in this clip and could change the reading, so the result is stated cautiously.	summary contradicts the verdict (implies overstriding)
 78	not_detected	step_rate	This is context, not a fault.	sentence N does not state any fact it cites (step_rate)
 78	not_detected	stride	Context only, not used in the verdict.	sentence N does not state any fact it cites (stride)
 78	not_detected	verdict	Verdict: not_detected.	sentence N does not state any fact it cites (verdict)
-38	possible	confidence	Filmed at N frames per second.	sentence N does not state any fact it cites (confidence)
-50	possible	confidence	Filmed at N frames per second;	sentence N does not state any fact it cites (confidence)
+88	possible	confidence	Filmed at N frames per second.	sentence N does not state any fact it cites (confidence)
 88	possible	confidence	N landings were measured.	sentence N does not state any fact it cites (reach, confidence)
-83	possible	confidence	The reading is the same across the middle half of your landings.	sentence N does not state any fact it cites (confidence)
-28	possible	confidence	Your height was assumed to be N cm;	sentence N does not state any fact it cites (speed, confidence)
-88	possible	interpretation	If it is overstriding, laboratory studies link landing further ahead of the body with larger braking forces and more work for the knee.	summary drops the hedge; the verdict is only possible
-6	possible	interpretation	Your foot-ahead distance stands out and your shin angle is somewhat higher than most as well, but not by enough to stand out.	summary does not say clearly which way the reach_ic sign goes | summary does not say clearly which way the tibia_lr sign goes
-62	possible	interpretation	a straighter knee is what usually goes with overstriding.	summary drops the hedge; the verdict is only possible
-12	possible	interpretation	typical N to N), which fits the overstriding pattern.	summary drops the hedge; the verdict is only possible
-2	possible	interpretation	typical N to N), which fits the overstriding pattern.	summary drops the hedge; the verdict is only possible | summary says the tibia_lr sign is usual, but it stands out
+83	possible	confidence	The reading stays the same across the middle half of your landings.	sentence N does not state any fact it cites (confidence)
+28	possible	confidence	Your height was assumed to be N cm.	sentence N does not state any fact it cites (speed, confidence)
+5	possible	confidence	Your landings varied.	sentence N does not state any fact it cites (confidence)
+88	possible	interpretation	If it is overstriding, lab studies link landing further ahead of your body with larger braking forces and more work for your knee.	summary drops the hedge; the verdict is only possible
+62	possible	interpretation	Overstriding usually comes with a straighter knee.	summary drops the hedge; the verdict is only possible
+14	possible	interpretation	typically N to N), which fits the overstriding pattern.	summary drops the hedge; the verdict is only possible
 88	possible	knee	information only, not used in the verdict.	sentence N does not state any fact it cites (knee)
-47	possible	knee	reference runners at this speed N to N (Nth to Nth percentile), so yours is above the Nth percentile: more bent than most reference runners (the opposite of the overstriding pattern);	summary drops the hedge; the verdict is only possible
-6	possible	knee	reference runners at this speed N to N (Nth to Nth percentile), so yours is around the Nrd percentile: more bent than most reference runners (the opposite of the overstriding pattern);	summary drops the hedge; the verdict is only possible
-9	possible	knee	reference runners at this speed N to N (Nth to Nth percentile), so yours is around the Nth percentile: more bent than most reference runners (the opposite of the overstriding pattern);	summary drops the hedge; the verdict is only possible
+47	possible	knee	reference runners at this speed N to N (Nth to Nth percentile), so yours is above the Nth percentile: more bent than most reference runners (the opposite of overstriding);	summary drops the hedge; the verdict is only possible
+6	possible	knee	reference runners at this speed N to N (Nth to Nth percentile), so yours is around the Nrd percentile: more bent than most reference runners (the opposite of overstriding);	summary drops the hedge; the verdict is only possible
+9	possible	knee	reference runners at this speed N to N (Nth to Nth percentile), so yours is around the Nth percentile: more bent than most reference runners (the opposite of overstriding);	summary drops the hedge; the verdict is only possible
 8	possible	shin	reference runners at this speed N to N (Nth to Nth percentile), so yours is around the Nnd percentile: lower than most reference runners at this speed (not a sign of overstriding).	summary contradicts the verdict (says no overstriding)
 3	possible	shin	reference runners at this speed N to N (Nth to Nth percentile), so yours is around the Nrd percentile: lower than most reference runners at this speed (not a sign of overstriding).	summary contradicts the verdict (says no overstriding)
 2	possible	shin	reference runners at this speed N to N (Nth to Nth percentile), so yours is around the Nst percentile: lower than most reference runners at this speed (not a sign of overstriding).	summary contradicts the verdict (says no overstriding)

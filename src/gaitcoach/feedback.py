@@ -21,7 +21,6 @@ LEVEL_TEXT = {
     "not_detected": "No overstriding was detected in this clip.",
     "inconclusive": "This clip could not be judged for overstriding.",
 }
-NOT_MEDICAL = "This is a description of one clip, not medical advice."
 OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
 DEFAULT_HEIGHT_CM = 172.0
 # Guidance constants quoted in re-filming advice; stored in findings so every number is traceable.
@@ -177,14 +176,14 @@ def _cadence_item(findings: dict, rule: dict) -> dict | None:
     status = band(p) if placeable else "unplaced"
     value = round(c)
     if placeable:
-        where = {"lower": "lower than most of them", "higher": "higher than most of them",
+        where = {"lower": "lower than most", "higher": "higher than most",
                  "usual": _ordinal(p) if hi - lo <= 10 else
                  f"between {_ordinal(lo).replace('around ', '')} and {_ordinal(hi).replace('around ', '')}"}[status]
-        text = (f"{value} steps per minute. Reference runners at this speed mostly run between {ref['10']} and "
+        text = (f"{value} steps per minute. Most reference runners at this speed are between {ref['10']} and "
                 f"{ref['90']} (10th to 90th percentile), so yours is {where}. This is context, not a fault.")
     else:
-        text = (f"{value} steps per minute. Step rate rises with speed, and without the treadmill speed it cannot be "
-                f"placed reliably: depending on your real speed it would be "
+        text = (f"{value} steps per minute. Step rate rises with speed, so without your treadmill speed it cannot be "
+                f"placed reliably. Depending on your real speed, it would range from "
                 f"{_ordinal(lo).replace('around ', '')} to {_ordinal(hi).replace('around ', '')} among reference "
                 "runners. This is context, not a fault.")
     return {"id": "cadence", "role": "context", "label": "Step rate", "value": value, "unit": "steps per minute",
@@ -202,39 +201,39 @@ def _confidence(findings: dict, si: dict) -> dict:
 
     if not si["entered"]:
         lo, hi = si["range_ms"]
-        add("speed", True, 2, f"Speed was estimated from the video, and that estimate is uncertain (anywhere from "
-                              f"{lo:.1f} to {hi:.1f} m/s).", "the speed was estimated from the video")
+        add("speed", True, 2, f"Your speed was estimated from the video and could be anywhere from "
+                              f"{lo:.1f} to {hi:.1f} m/s.", "your speed was estimated from the video")
     elif not si["height_entered"]:
-        add("height", True, 1, f"Your height was assumed to be {si['height_cm_used']} cm; speed is compared per leg "
-                               "length, so your real height shifts the comparison a little.",
+        add("height", True, 1, f"Your height was assumed to be {si['height_cm_used']} cm. Speed is adjusted for leg "
+                               "length, so your real height shifts the comparison slightly.",
             "your height was not entered")
     else:
-        add("speed", False, 0, "Treadmill speed and height were entered.")
+        add("speed", False, 0, "Your treadmill speed and height were entered.")
     if fps < 50:
-        add("fps", True, 1, f"Filmed at {fps:.0f} frames per second; the moment of landing, and the shin and knee "
-                            "angles read from it, are less precise than at 60 or more.",
+        add("fps", True, 1, f"Filmed at {fps:.0f} frames per second. Landing timing, shin angle and knee bend are "
+                            "less precise than at 60 or more.",
             f"the clip was filmed at {fps:.0f} frames per second")
     else:
         add("fps", False, 0, f"Filmed at {fps:.0f} frames per second.")
     n = sm["steps"]
     if n < STEADY_LANDINGS:
-        add("landings", True, 1, f"Only {n} landings were measured; a longer clip gives a steadier median.",
+        add("landings", True, 1, f"Only {n} landings were measured. A longer clip gives a steadier reading.",
             f"only {n} landings were measured")
     else:
         add("landings", False, 0, f"{n} landings were measured.")
     spread = v.get("level_across_landings") or {}
     if spread and spread.get("q25") != spread.get("q75"):
-        add("spread", True, 1, f"Your landings varied: across the middle half of them the signs would read from "
+        add("spread", True, 1, f"Your landings varied. Across the middle half of your steps, the signs would read from "
                                f"{_quote(spread['q25'])} to {_quote(spread['q75'])}.", "your landings varied")
     elif spread:
-        add("spread", False, 0, "The reading is the same across the middle half of your landings.")
+        add("spread", False, 0, "The reading stays the same across the middle half of your landings.")
     if any(s.get("speed_outside_reference") for s in v["signs"]):
-        add("reference", True, 1, "Your speed is outside the range of the reference runners, so percentiles are "
+        add("reference", True, 1, "Your speed is outside the range of the reference runners, so the percentiles are "
                                   "approximate.", "your speed is outside the reference range")
     ends = v.get("level_at_speed_ends") or {}
     if si["entered"] and ends and len(set(ends.values())) > 1:
-        add("speed_range", True, 1, "The reading changes within the uncertainty of the speed.",
-            "the reading changes within the speed uncertainty")
+        add("speed_range", True, 1, "The result changes depending on where your speed sits in its uncertain range.",
+            "your speed uncertainty could change the result")
     pts = sum(f["points"] for f in factors)
     level = "high" if pts == 0 else "moderate" if pts <= 2 else "low"
     reasons = [f["short"] for f in sorted(factors, key=lambda f: -f["points"]) if f["lowers"]][:2]
@@ -243,11 +242,11 @@ def _confidence(findings: dict, si: dict) -> dict:
     else:
         text = f"Confidence in this result is {level}, mainly because {' and '.join(reasons)}."
     limits = [
-        "The hip stands in for your centre of mass, which video cannot locate; leaning forward moves the real "
-        "centre of mass ahead of the hip.",
-        "Body landmarks from phone video have not yet been checked against laboratory motion capture for running, "
-        "so all values are approximate.",
-        "One clip is a single snapshot of one speed on one day.",
+        "Video cannot find your centre of mass, so your hip is used instead. Leaning forward shifts your real "
+        "centre of mass ahead of your hip.",
+        "This app's video measurements have not been checked against lab motion capture for running, so all values are "
+        "approximate.",
+        "One clip is only a snapshot of one speed on one day.",
     ]
     for f in factors:
         f.pop("short")
@@ -266,69 +265,69 @@ def _interpretation(v: dict, items: dict, cad: dict | None, rule: dict, adv_conf
     out = []
     a, b = signs[0], signs[1] if len(signs) > 1 else None
     if level == "likely":
-        out.append(f"Both signs stand out: your {short[a['id']]} and your {short[b['id']]} are each higher than at "
-                   f"least {likely}% of reference runners at this speed. Together that is the pattern described as "
-                   "overstriding, with the foot reaching out in front of the body at landing.")
+        out.append(f"Both signs stand out. Your {short[a['id']]} and {short[b['id']]} are each higher than at "
+                   f"least {likely}% of reference runners at this speed. Together, they match the pattern described as overstriding, where "
+                   "your foot reaches out in front of your body at landing.")
     elif level == "possible":
         if v.get("uncapped_level") == "likely":
-            why = ("the speed was estimated from the video" if v.get("level_at_speed_ends", {}).get("slow")
+            why = ("that speed was read from the video" if v.get("level_at_speed_ends", {}).get("slow")
                    == v.get("level_at_speed_ends", {}).get("fast") else
-                   "at the other end of the plausible speed range they would not")
-            out.append(f"Both signs stand out at the best estimate of your speed, but {why}, so this is stated as "
+                   "they would not at the other end of the speed range")
+            out.append(f"Both signs stand out at the best estimate of your speed, but {why}. That keeps the result at "
                        "possible rather than likely.")
         else:
             hi = [s for s in signs if st[s["id"]] == "unusual"]
             mid = [s for s in signs if st[s["id"]] == "raised"]
             lo = [s for s in signs if st[s["id"]] not in ("unusual", "raised")]
             if hi and lo:
-                out.append(f"Your {short[hi[0]['id']]} stands out, higher than at least {likely}% of reference "
-                           f"runners at this speed, but your {short[lo[0]['id']]} is "
-                           f"{STATUS_TEXT[st[lo[0]['id']]].split(' (')[0]}. Only one of the two signs stands out, "
-                           "so overstriding is possible rather than likely; the signs mean more together than "
+                out.append(f"Your {short[hi[0]['id']]} stands out (higher than at least {likely}% of reference "
+                           f"runners at this speed), while your {short[lo[0]['id']]} is "
+                           f"{STATUS_TEXT[st[lo[0]['id']]].split(' (')[0]}. Because only one sign stands out, "
+                           "overstriding is possible rather than likely. These signs mean more together than "
                            "alone (Souza 2016).")
             elif hi and mid:
-                out.append(f"Your {short[hi[0]['id']]} stands out and your {short[mid[0]['id']]} is somewhat higher "
-                           "than most as well, but not by enough to stand out. One clear sign and one borderline "
-                           "sign make overstriding possible rather than likely.")
+                out.append(f"Your {short[hi[0]['id']]} stands out. Your {short[mid[0]['id']]} is also somewhat higher "
+                           "than most, though not enough to stand out. With one clear sign and one borderline "
+                           "sign, overstriding is possible rather than likely.")
             else:
-                out.append(f"Both your {short[a['id']]} and your {short[b['id']]} are somewhat higher than most "
-                           "reference runners at this speed, but neither stands out on its own, so overstriding is "
-                           "possible rather than likely.")
-        out.append("If it is overstriding, laboratory studies link landing further ahead of the body with larger "
-                   "braking forces and more work for the knee.")
+                out.append(f"Both your {short[a['id']]} and {short[b['id']]} are somewhat higher than most "
+                           "reference runners at this speed, though neither stands out on its own. That makes "
+                           "overstriding possible rather than likely.")
+        out.append("If it is overstriding, lab studies link landing further ahead of your body with larger "
+                   "braking forces and more work for your knee.")
     if level == "likely":
-        out.append("Laboratory studies link landing further ahead of the body with larger braking forces and more "
-                   "work for the knee. This describes how you ran in this clip, not what it means for you over time.")
+        out.append("Lab studies link landing further ahead of your body with larger braking forces and more "
+                   "work for your knee.")
     if level == "not_detected":
         mid = [s for s in signs if st[s["id"]] == "raised"]
         if mid:
             out.append(f"Your {short[mid[0]['id']]} is somewhat higher than most reference runners at this speed, "
-                       "but not enough on its own to point to overstriding.")
+                       "though not enough on its own to point to overstriding.")
         else:
-            out.append("Neither sign stands out from reference runners at this speed.")
-        out.append("This check covers overstriding only; it does not assess the rest of your running form.")
+            out.append("Neither sign stands out compared with reference runners at this speed.")
+        out.append("This check covers overstriding only and does not assess the rest of your running form.")
     k = items.get("knee_flex_ic")
     if k:
         val, r = _with_unit(k["median"], k["unit"]), k["reference"]
-        typical = f"typical {r['25']:.0f} to {r['75']:.0f}"
+        typical = f"typically {r['25']:.0f} to {r['75']:.0f}"
         ks = k["status"]
         if ks == "high":
-            out.append(f"Your knee was more bent at landing than most reference runners ({val}; {typical}); "
-                       "a straighter knee is what usually goes with overstriding.")
+            out.append(f"Your knee was more bent at landing than most reference runners ({val}; {typical}). "
+                       "Overstriding usually comes with a straighter knee.")
         elif ks in ("low", "unusual_low"):
             out.append(f"Your knee was straighter at landing than most reference runners ({val}; {typical}), "
                        "which fits the overstriding pattern.")
         else:
             out.append(f"Your knee bend at landing ({val}) was within the usual range.")
-        out.append("Knee bend is shown for information only and is less reliable from video.")
+        out.append("Knee bend is for information only and is less reliable from video.")
     if cad and cad["placeable"] and level in ("likely", "possible"):
         if cad["status"] == "lower":
-            out.append("Your step rate is lower than most reference runners at this speed. At the same speed a "
-                       "lower step rate means longer steps, one common route to landing further ahead "
+            out.append("Your step rate is lower than most reference runners at this speed. At the same speed, a "
+                       "lower step rate means longer steps, a common way runners end up landing further ahead "
                        "(Lieberman 2015).")
         elif cad["status"] == "higher":
-            out.append("Your step rate is already higher than most reference runners at this speed, so a still "
-                       "quicker rhythm is not suggested here.")
+            out.append("Your step rate is already higher than most reference runners at this speed, so taking "
+                       "even quicker steps is not suggested here.")
     return " ".join(out)
 
 
@@ -340,30 +339,30 @@ def _what_would_change(v: dict, si: dict, cad: dict | None, rule: dict) -> list[
     pe = reach.get("percentile_at_speed_ends", {})
     if not si["entered"]:
         lo, hi = si["range_ms"]
-        text = (f"Speed was estimated from the video as roughly {lo:.1f} to {hi:.1f} m/s for a runner "
-                f"{si['height_cm_used']} cm tall. ")
+        text = (f"Your speed was estimated from the video at roughly {lo:.1f} to {hi:.1f} m/s for a "
+                f"{si['height_cm_used']} cm runner. ")
         if pe:
             a, b = sorted([pe["fast"], pe["slow"]])
             where = (_ordinal(a).replace("around ", "") if round(a) == round(b) or (a >= 95 and b >= 95)
                      else f"between {_ordinal(a).replace('around ', '')} and {_ordinal(b).replace('around ', '')}")
-            text += f"Across that range your {short} stays {where}" if where[0] != "b" or where.startswith("below") \
-                else f"Across that range your {short} sits {where}"
+            text += f"Across that speed range, your {short} stays {where}" if where[0] != "b" or where.startswith("below") \
+                else f"Across that speed range, your {short} sits {where}"
             text += (f", and the signs would read {_quote(ends.get('slow'))} at the slow end and "
                      f"{_quote(ends.get('fast'))} at the fast end. " if ends else ". ")
-        text += "Entering the treadmill speed and your height would compare you with runners at your actual speed"
-        text += (", and is needed before the result can be stated as \"likely\"." if "likely" in ends.values()
+        text += "Enter your treadmill speed and height to compare with runners at your actual speed"
+        text += (", which is needed before the result can be stated as \"likely\"." if "likely" in ends.values()
                  or v.get("uncapped_level") == "likely" else ".")
         out.append(text)
         if cad and not cad["placeable"]:
-            out.append("It would also let your step rate be placed among runners at your speed.")
+            out.append("Entering your treadmill speed also lets your step rate be placed among reference runners.")
     elif not si["height_entered"]:
-        text = (f"Your height was assumed to be {si['height_cm_used']} cm. Entering it would narrow the speed "
+        text = (f"Your height was assumed to be {si['height_cm_used']} cm. Enter your height to narrow the speed "
                 "comparison")
         if ends and len(set(ends.values())) > 1:
-            text += (f"; within the current range the reading could be {_quote(ends['slow'])} or "
+            text += (f". Within the current range, the reading could be {_quote(ends['slow'])} or "
                      f"{_quote(ends['fast'])}.")
         else:
-            text += "; within the current range the result does not change."
+            text += ". Within the current range, the result stays the same."
         out.append(text)
     return out
 
@@ -382,45 +381,45 @@ def _refilm(findings: dict, rule: dict) -> tuple[str, list[dict]]:
         steps_out.append({"id": sid, "text": text, "evidence_tier": "C", "citations": []})
 
     if view == "unknown" or tracked == 0:
-        explain.append("No runner could be found in this clip.")
-        step("refilm_body", "Keep the whole body in frame from head to feet, with good light and nobody passing "
+        explain.append("No runner was found in this clip.")
+        step("refilm_body", "Keep your whole body in frame from head to feet, with good light and nobody crossing "
                             "in front of the camera.")
     elif view != "side":
-        explain.append("It looks like it was filmed from behind or in front, and where the foot lands relative to "
-                       "the hips only shows from the side. A side-view clip of the same run would work.")
-        step("refilm_side", "Add a clip filmed from the side: camera level at hip height and square to the "
-                            "treadmill, so the hips and the landing foot are both visible. This version of the app "
-                            "analyses side views only, so a rear or front view cannot be used for this check yet.")
+        explain.append("This clip looks filmed from behind or in front. Where your foot lands relative to your hips "
+                       "only shows from the side. A side-view clip of the same run would work.")
+        step("refilm_side", "Add a side-view clip with the camera level at hip height and square to the treadmill, "
+                            "so your hips and landing foot are both visible. This version of the app analyses side "
+                            "views only, so front or rear views cannot be used yet.")
     if fps and fps < quality.MIN_FPS:
-        explain.append("The frame rate is too low to locate each landing.")
+        explain.append("The frame rate is too low to spot each landing.")
         step("refilm_fps", f"Film at {FILMING['good_fps']} frames per second or more if your phone allows "
-                           f"(at least {FILMING['min_fps']}). If the file is slow motion, enter its real capture "
+                           f"(at least {FILMING['min_fps']}). If this is a slow-motion clip, enter its real capture "
                            "frame rate.")
     if view == "side" and 0 < tracked < quality.MIN_TRACKED:
-        explain.append("The runner could not be tracked through enough of the clip, which usually comes from motion "
-                       "blur, low light or part of the body being hidden.")
-        step("refilm_body", "Keep the whole body in frame from head to feet, with good light and nobody passing "
-                            "in front of the camera. Fast running blurs in dim light; more light or a higher frame "
+        explain.append("You could not be tracked through enough of the clip. Motion blur, low light or part of your "
+                       "body being hidden usually cause this.")
+        step("refilm_body", "Keep your whole body in frame from head to feet, with good light and nobody crossing "
+                            "in front of the camera. Fast running blurs in dim light, so more light or a higher frame "
                             "rate helps.")
     elif view == "side" and legs is not None and legs < quality.MIN_VALID_LEG:
-        explain.append("The legs could not be measured through enough of the clip.")
-        step("refilm_legs", "Make sure both legs stay visible, not hidden by a handrail, the treadmill console or "
+        explain.append("Your legs could not be measured through enough of the clip.")
+        step("refilm_legs", "Keep both legs in view, not blocked by a handrail, the treadmill console or "
                             "the edge of the frame.")
     if leg_px is not None and leg_px < quality.MIN_LEG_PX:
-        explain.append("The runner is too small in the frame to measure reliably.")
-        step("refilm_closer", "Move the camera closer, or film at a higher resolution, so the runner fills more of "
+        explain.append("You are too small in the frame to measure reliably.")
+        step("refilm_closer", "Move the camera closer or film at a higher resolution so you fill more of "
                               "the frame.")
     if cad is not None and not quality.CADENCE_RANGE[0] <= cad <= quality.CADENCE_RANGE[1]:
-        explain.append("The step rate came out outside the range for running, which usually means a slow-motion "
-                       "file is being read at the wrong frame rate.")
+        explain.append("Your step rate came out outside the range for running. This usually happens when a "
+                       "slow-motion clip is read without its real capture frame rate.")
         step("refilm_slowmo", "If this is a slow-motion clip, enter its real capture frame rate so time is measured "
-                              "correctly.")
+                              "accurately.")
     if view == "side" and (steps is None or steps < quality.MIN_STEPS) and not steps_out:
-        explain.append("Too few landings were found to judge from.")
+        explain.append("Too few landings were found to judge this clip.")
     if view == "side" and dur < FILMING["min_seconds"] and (steps is None or steps < quality.MIN_STEPS):
         step("refilm_longer", f"Film for {FILMING['min_seconds']} seconds or more at a steady speed.")
     if not explain:
-        explain.append("The clip did not pass the quality check described below.")
+        explain.append("This clip did not pass the quality check below.")
     step("refilm", cues["refilm"]["text"])
     seen, uniq = set(), []
     for s in steps_out:
@@ -438,8 +437,8 @@ def advice(findings: dict, rule: dict) -> dict:
     v = findings["verdict"]
     level = v["level"]
     base = {"version": 1, "rule": rule["id"], "level": level, "headline": LEVEL_TEXT[level],
-            "scope": "This check looks at overstriding only. It does not assess the rest of your running form.",
-            "disclaimer": NOT_MEDICAL, "filming": dict(FILMING)}
+            "scope": "This check covers overstriding only. It does not assess the rest of your running form.",
+            "filming": dict(FILMING)}
     if level == "inconclusive":
         expl, steps = _refilm(findings, rule)
         base.update(observation=expl, evidence=[], interpretation="No judgement about overstriding was made from "
@@ -471,7 +470,7 @@ def advice(findings: dict, rule: dict) -> dict:
             if role == "sign":
                 reading = STATUS_TEXT[stt]
             else:
-                reading = {"high": "more bent than most reference runners (the opposite of the overstriding pattern)",
+                reading = {"high": "more bent than most reference runners (the opposite of overstriding)",
                            "low": "straighter than most reference runners", "unusual_low": "straighter than most "
                            "reference runners", "usual": "within the usual range"}[stt]
                 reading += "; information only, not used in the verdict"
@@ -492,10 +491,10 @@ def advice(findings: dict, rule: dict) -> dict:
            f"Speed: {_speed_text(si)} ({si['source']})."]
     if reach:
         cm = round(reach["median"] * leg_m * 100)
-        obs.append(f"At landing your foot was a median {reach['median']:.2f} leg lengths ahead of your hips (roughly "
-                   f"{cm} cm for a runner {si['height_cm_used']} cm tall).")
+        obs.append(f"At landing, your foot was typically {reach['median']:.2f} leg lengths ahead of your hips (roughly "
+                   f"{cm} cm for a {si['height_cm_used']} cm runner).")
     if tib:
-        obs.append(f"Just after landing your shin was at {_with_unit(tib['median'], 'degrees')} from vertical "
+        obs.append(f"Just after landing, your shin was at {_with_unit(tib['median'], 'degrees')} from vertical "
                    f"({_shin_words(round(tib['median']))}).")
     if cad:
         obs.append(f"Step rate: {cad['value']} steps per minute.")
@@ -516,8 +515,8 @@ def advice(findings: dict, rule: dict) -> dict:
             c_now = sm["cadence_spm"]
             lo, hi = round(c_now * (1 + p_lo / 100)), round(c_now * (1 + p_hi / 100))
             rec["target"] = {"measured_spm": cad["value"], "low_spm": lo, "high_spm": hi, "pct": [p_lo, p_hi]}
-            rec["target_text"] = (f"For you that means about {lo} to {hi} steps per minute at the same speed, up "
-                                  f"from {cad['value']} in this clip.")
+            rec["target_text"] = (f"For you, that is about {lo} to {hi} steps per minute at the same speed (up "
+                                  f"from {cad['value']} in this clip).")
         recs.append(rec)
 
     base.update(
@@ -566,9 +565,9 @@ def template(findings: dict, rule: dict) -> dict:
         if n_out == 1 and len(phrases) == 2 and any(x not in ("unusual", "raised") for x in st.values()):
             joined = phrases[0] + ", but " + phrases[1]
         first = joined[0].upper() + joined[1:] + "."
-        rest = ["Only one of the two signs stands out, so this is possible rather than likely." if n_out == 1
-                else "Neither sign stands out clearly on its own, so this is possible rather than likely."
-                if n_out == 0 else "The speed is uncertain, so this is stated as possible rather than likely."]
+        rest = ["Only one sign stands out, so overstriding is possible rather than likely." if n_out == 1
+                else "Neither sign stands out on its own, so overstriding is possible rather than likely."
+                if n_out == 0 else "Your speed is uncertain, so the result stays at possible rather than likely."]
     else:
         first = "Neither sign stands out: " + joined + "."
         rest = ["This check covers overstriding only."]

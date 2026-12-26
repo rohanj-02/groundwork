@@ -260,14 +260,12 @@ def check_confidence(f, md, rule):
 
 
 def check_banned(f, md, rule):
-    text = re.sub(r"not medical advice", "", _runner_text(f).lower())
+    text = _runner_text(f).lower()
     errs = []
     for rx, what in ((fb.BANNED, "health/outcome"), (fb.CERTAINTY, "certainty"), (fb.CLEAN_BILL, "clean bill")):
         errs += [f"{what}: {m.group(0)!r}" for m in rx.finditer(text)]
     if f["verdict"]["level"] != "inconclusive":
         errs += [f"judgement: {m.group(0)!r}" for m in fb.JUDGEMENT.finditer(text)]
-    if "not medical advice" not in md.lower():
-        errs.append("no 'not medical advice' line")
     return errs
 
 

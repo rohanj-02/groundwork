@@ -93,7 +93,7 @@ def test_tracked_fraction_boundary(good_pose, tracked, refused):
     n = good_pose.n_frames
     good_pose.xy[: int(round((1 - tracked) * n))] = np.nan
     g = quality.gate(good_pose, "side", _side())
-    assert _has(g["reasons"], "tracked in only") == refused
+    assert _has(g["reasons"], "only tracked in") == refused
     assert g["ok"] == (not refused)
 
 
@@ -102,7 +102,7 @@ def test_tracked_fraction_boundary(good_pose, tracked, refused):
 def test_frame_rate_boundaries(good_pose, fps, reason, warning):
     good_pose.fps = fps
     g = quality.gate(good_pose, "side", _side())
-    assert _has(g["reasons"], "frame rate") == reason
+    assert _has(g["reasons"], "at least 24 is needed") == reason
     assert _has(g["warnings"], "frames per second") == warning
     assert g["ok"] == (not reason)
 
@@ -122,7 +122,7 @@ def test_small_runner_boundary(good_pose, leg_px, refused):
 @pytest.mark.parametrize("valid,refused", [(0.69, True), (0.70, False)])
 def test_valid_leg_fraction_boundary(good_pose, valid, refused):
     g = quality.gate(good_pose, "side", _side(valid=valid))
-    assert _has(g["reasons"], "legs were measurable") == refused
+    assert _has(g["reasons"], "legs could only be measured") == refused
 
 
 @pytest.mark.parametrize("n,refused", [(4, True), (7, True), (8, False), (30, False)])
@@ -142,7 +142,7 @@ def test_landing_count_reason_is_not_duplicated_when_side_reported_a_problem(goo
                                          (230.1, True), (float("nan"), False)])
 def test_cadence_range_boundary(good_pose, cad, refused):
     g = quality.gate(good_pose, "side", _side(cadence=cad))
-    assert _has(g["reasons"], "outside the plausible range") == refused
+    assert _has(g["reasons"], "outside the range for running") == refused
     if refused:
         assert _has(g["reasons"], "slow-motion")
 
@@ -176,15 +176,15 @@ def _gate(pose):
 
 
 @pytest.mark.parametrize("kw,needle", [
-    (dict(drop_frac=0.3, gap_len=2), "tracked in only"),
-    (dict(fps=20.0), "frame rate is 20"),
+    (dict(drop_frac=0.3, gap_len=2), "only tracked in"),
+    (dict(fps=20.0), "clip is 20 frames per second"),
     (dict(view="front"), "does not look like a side view"),
     (dict(leg_px=80.0), "small in the frame"),
     (dict(seconds=2.5), "landings were measured"),
     (dict(seconds=1.5), "steps found"),
     (dict(fps=240.0, stored_fps=30.0), "slow-motion"),
-    (dict(cadence=110.0), "outside the plausible range"),
-    (dict(occlude_far="all"), "outside the plausible range"),     # one visible leg halves the step rate
+    (dict(cadence=110.0), "outside the range for running"),
+    (dict(occlude_far="all"), "outside the range for running"),     # one visible leg halves the step rate
     (dict(fps=12.0), "too few frames per stance"),
 ])
 def test_realistic_failures_are_refused_with_the_right_reason(kw, needle):
@@ -208,7 +208,7 @@ def test_heel_and_toe_missing_makes_legs_unmeasurable_but_body_tracked():
     g = _gate(pose)
     assert g["metrics"]["tracked_frames"] == 1.0
     assert not g["ok"]
-    assert _has(g["reasons"], "legs were measurable in only 33%")
+    assert _has(g["reasons"], "legs could only be measured in 33%")
     # Current behaviour: side.py also reports "too few frames per stance ... higher frame rate",
     # which is misleading for a 60 fps clip whose feet are hidden; the legs reason is the true one.
 

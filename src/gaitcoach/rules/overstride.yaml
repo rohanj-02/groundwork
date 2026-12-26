@@ -2,14 +2,14 @@ id: overstride
 title: Overstriding
 view: side
 summary: >
-  Landing with the foot well ahead of the body. Video cannot locate the body's
-  centre of mass, so the hip is used as a stand-in. It is judged from two signs
-  read at landing, each compared with treadmill runners at the same speed.
+  Landing with your foot well ahead of your body. Video cannot find your
+  centre of mass, so your hip is used instead. This check measures two signs
+  at landing and compares them with treadmill runners at the same speed.
 # Evidence tiers, as defined in PLAN.md section 2 and extended to cover cues.
 tiers:
-  A: A peer-reviewed study gives numbers this can be anchored to.
-  B: An accepted clinical sign, or a change with consistent laboratory evidence, but no validated cut-off and no trial showing a benefit.
-  C: A coaching heuristic or expert opinion. Shown as information, never flagged as a fault on its own.
+  A: Backed by numbers from a peer-reviewed study.
+  B: An accepted clinical sign, or a change backed by consistent lab findings, with no validated cut-off and no trial showing a benefit.
+  C: Coaching advice or expert opinion. Shown for information only, never flagged as a fault on its own.
 signs:
   - id: reach_ic
     label: Foot ahead of hip at landing
@@ -18,22 +18,22 @@ signs:
     unit: leg lengths
     direction: high
     definition: >
-      Horizontal distance from the mid-hip to the ankle of the landing leg at
-      initial contact, divided by leg length (hip to knee plus knee to ankle).
+      Horizontal distance from the middle of your hips to your landing ankle
+      when your foot first touches down, divided by your leg length (hip to
+      knee plus knee to ankle).
     evidence_tier: B
     evidence_note: >
-      Souza 2016 defines overstriding as the foot landing in front of the
-      centre of mass and checks it on video with a vertical line up from the
-      ankle against the pelvis. The hip is only a stand-in for the centre of
-      mass: Souza notes that trunk lean moves the real one, and that the sign
-      is less useful for midfoot and forefoot strikers. In the laboratory a
-      foot landing further ahead of the hip went with larger braking forces
-      (Lieberman 2015, 14 runners), and the heel-to-centre-of-mass distance at
-      contact helped estimate braking impulse and knee load (Wille 2014, 45
-      runners). Larger braking force predicted running injury in one cohort of
-      65 female recreational runners (Napier 2018); no study links this
-      distance itself to injury. Souza states that no validated cut-offs exist,
-      so the value is compared with reference runners at the same speed.
+      Overstriding means landing with your foot ahead of your centre of mass,
+      checked on video by comparing the ankle to the pelvis (Souza 2016). Your
+      hip only stands in for your centre of mass: body lean moves your real
+      centre of mass, and this sign is less useful if you land on your midfoot
+      or forefoot. In lab studies, landing further ahead went with larger
+      braking forces (Lieberman 2015, 14 runners), and how far the heel landed
+      ahead of the centre of mass helped estimate braking and knee load
+      (Wille 2014, 45 runners). Larger braking force predicted injury in one
+      group of 65 female recreational runners (Napier 2018), but no study
+      links this distance itself to injury. Because no validated cut-off
+      exists, your value is compared with reference runners at the same speed.
     citations: [souza2016, lieberman2015, wille2014, napier2018]
   - id: tibia_lr
     label: Shin angle just after landing
@@ -42,17 +42,18 @@ signs:
     unit: degrees
     direction: high
     definition: >
-      Angle of the shin from vertical 30 ms after initial contact (loading
-      response). Positive means the ankle is ahead of the knee ("extended shin").
+      Angle of your shin from vertical, measured 30 ms after your foot touches
+      down. A positive number means your ankle is ahead of your knee (a more
+      extended shin).
     evidence_tier: B
     evidence_note: >
-      Souza 2016 lists the shin angle at loading response as a supporting sign
-      of overstriding, with an extended shin (ankle ahead of the knee) as less
-      favourable for absorbing impact, and says it may not be meaningful on its
-      own. In one laboratory study a foot landing further ahead of the knee
-      went with a larger vertical impact peak (Lieberman 2015). No cut-off is
-      published, so the comparison range is this project's own calculation
-      from public treadmill motion-capture data (Ferber 2024; Fukuchi 2017).
+      Shin angle just after landing is a supporting sign of overstriding
+      (Souza 2016). Having your ankle ahead of your knee is less favourable
+      for absorbing impact, though this sign may not mean much on its own. In
+      one lab study, landing with the foot further ahead of the knee went with
+      a higher impact peak (Lieberman 2015). No validated cut-off is
+      published, so this app calculates the comparison range from public
+      treadmill motion-capture data (Ferber 2024; Fukuchi 2017).
     citations: [souza2016, lieberman2015]
 # Measured and shown, but not used in the verdict.
 supporting:
@@ -63,33 +64,31 @@ supporting:
     unit: degrees
     direction: low
     definition: >
-      Angle between the thigh and the shin at initial contact; 0 is a straight
-      knee.
+      Angle between your thigh and shin when your foot touches down; 0 means a
+      straight knee.
     evidence_tier: B
     evidence_note: >
-      Souza 2016 lists knee flexion at contact as a supporting sign of
-      overstriding. In one retrospective comparison injured runners landed
-      with a straighter knee than uninjured runners (about 6 against 10
-      degrees, measured in 3D; Bramah 2018); that design cannot show cause.
-      Shown as information only and not used in the verdict, because a knee
-      angle read from 2D video near the moment of landing can be off by
-      several degrees, about as much as runners differ from each other.
+      Knee bend at landing is a supporting sign of overstriding (Souza 2016).
+      In one study comparing injured and uninjured runners, the injured group
+      landed with a straighter knee (about 6 versus 10 degrees in 3D; Bramah
+      2018). That type of study cannot show cause. It is shown for information
+      only, not used in the verdict: from 2D video, knee angle at landing can
+      be off by several degrees, which is about as much as runners differ from
+      each other.
     citations: [souza2016, bramah2018]
 cadence_note: >
-  Step rate rises with speed and differs a lot between runners. There is no
-  single correct number: the often-quoted 180
-  steps per minute comes mainly from running-economy observations, not from
-  injury research (Souza 2016).
+  Step rate rises with speed and varies a lot between runners. There is no
+  single target: the often-quoted 180 steps per minute comes mainly from
+  studies of running efficiency, not injury research (Souza 2016).
 thresholds:
   source: ric2024 (Fukuchi 2017 for the speed trend above its fastest runners)
   possible_percentile: 75
   likely_percentile: 90
   note: >
-    Percentiles of healthy treadmill runners at matched speed, computed by
-    this project from public motion-capture data: the Running Injury Clinic
-    dataset (Ferber 2024), continued along the Fukuchi 2017 speed trend above
-    its fastest runners. They say how unusual a value is, not that it is
-    harmful.
+    Percentiles come from healthy treadmill runners at the same speed,
+    calculated from the public Running Injury Clinic motion-capture dataset
+    (Ferber 2024) and extended to faster speeds using the Fukuchi 2017 speed
+    trend. A percentile says how unusual a value is, not that it is harmful.
 verdict:
   likely: both signs at or above the likely percentile, with an entered treadmill speed
   possible: one sign at or above the likely percentile, or both at or above the possible percentile; also the most that is claimed when speed is estimated from the video
@@ -97,7 +96,7 @@ verdict:
   inconclusive: the clip failed the quality gate or too few landings were measured
 cues:
   - id: cadence_up
-    text: Try a slightly quicker step rhythm at the same speed, 5 to 10 percent more steps per minute, using a metronome app or a playlist at that tempo. Build up over a few runs; it can feel awkward at first.
+    text: Try taking 5 to 10% more steps per minute at the same speed, using a metronome app or a playlist at that tempo. Build up over a few runs, as it can feel awkward at first.
     evidence_tier: B
     citations: [heiderscheit2011, lieberman2015, anderson2022]
     when: [likely, possible]
@@ -107,22 +106,22 @@ cues:
     # own preferred rate, and a still quicker rhythm was not studied from there.
     skip_above_percentile: 90
   - id: land_under
-    text: Think about your foot landing closer beneath your hips rather than reaching out in front.
+    text: Focus on landing with your foot closer under your hips instead of reaching out in front.
     evidence_tier: C
     citations: [souza2016]
     when: [likely, possible]
   - id: recheck
-    text: Film again after a few weeks at the same treadmill speed and camera position and compare the numbers, since one clip is a single snapshot.
+    text: Film again after a few weeks at the same treadmill speed and camera position to compare your numbers. One clip is only a snapshot.
     evidence_tier: C
     citations: []
     when: [likely, possible]
   - id: keep_going
-    text: Nothing in this clip points clearly to overstriding, so there is no landing change to suggest from it. This check covers overstriding only, not the rest of your running form.
+    text: Nothing in this clip points clearly to overstriding, so no landing change is suggested. This check covers overstriding only, not the rest of your running form.
     evidence_tier: C
     citations: []
     when: [not_detected]
   - id: refilm
-    text: Film again from the side with the whole body in view, good light, and 60 frames per second or more if your phone allows.
+    text: Film again from the side with your whole body in view, good light and 60 frames per second or more if your phone allows.
     evidence_tier: C
     citations: []
     when: [inconclusive]
