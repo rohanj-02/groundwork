@@ -1,0 +1,6 @@
+[
+ {"slug": "yt-overstriding", "name": "YT video: overstriding", "level": "likely", "speed_ms": 3.333},
+ {"slug": "yt-perfect-form", "name": "YT video: perfect form", "level": "not_detected", "speed_ms": 3.333},
+ {"slug": "personal-high-speed", "name": "Personal: high speed (overstriding)", "level": "possible", "speed_ms": 3.353},
+ {"slug": "personal-low-speed", "name": "Personal: low speed (imperfect form)", "level": "not_detected", "speed_ms": 2.459}
+]
