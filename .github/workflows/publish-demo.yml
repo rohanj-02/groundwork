@@ -1,0 +1,52 @@
+# Builds the demo page (demo/) from main and publishes it at https://pages.rohan-jain.com/groundwork/
+# on every change to main: a commit pushed to it or a pull request merged into it.
+# On an open pull request it only checks that the page still builds.
+#
+# The clips' results are saved files in demo/public/clips. They are published as they are in main;
+# after changing a rule or a clip, run demo/export.py where the original videos are and commit the result.
+name: Demo page
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:      # a "Run workflow" button on the Actions tab
+
+permissions:
+  contents: read
+
+concurrency:              # one at a time per branch; if several changes are waiting, only the newest runs
+  group: demo-page-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: demo
+      - run: npm run build
+        working-directory: demo
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: demo/dist
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write        # publish the page
+      id-token: write     # prove to GitHub Pages which branch it comes from
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v5
