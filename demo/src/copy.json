@@ -142,6 +142,7 @@
     "kicker": "Filmed from behind",
     "summary": "Overstriding can only be checked from the side.",
     "placement": "Where the feet land, from above",
+    "placementLegend": "The treadmill belt from above. Green is the left heel, purple is the right, and the foot that just landed lights up. For a typical healthy runner, the two strips sit side by side. When they overlap by more than half, the steps are narrow.",
     "photos": "Landing photos",
     "photosLegend": "Amber marks the heel on the belt. The white line is where the other foot lands. The closer they are, the narrower the steps.",
     "photoAlt": "The {side} foot on the belt at {seconds} seconds, from behind",
