@@ -105,17 +105,19 @@ def judge(side: SideAnalysis, rule: dict, speed: dict) -> dict:
     if len(set(ends.values()) | {level}) > 1:
         if level == "likely":
             level = "possible"
-        notes.append("The result depends on running speed, which is uncertain for this clip, so it is stated "
-                     "cautiously. Entering the treadmill speed and your height removes this.")
+        missing = [name for name, given in (("treadmill speed", speed.get("speed_ms")), ("height", speed.get("height_cm")))
+                   if not given]
+        notes.append("Your speed is uncertain in this clip and could change the reading, so the result is stated cautiously."
+                     + (f" Enter your {' and '.join(missing)} to narrow this down." if missing else ""))
     # Speed read from video carries an unresolved calibration question (PROGRESS.md:
     # stance-foot speed is 0.70 of belt speed in mocap but 1.0 on the one real clip),
     # so a clip without an entered speed is never called "likely".
     if speed.get("speed_ms") is None and level == "likely":
         level = "possible"
-        notes.append("Speed was estimated from the video, so the result is not stated more strongly than "
-                     "\"possible\". Entering the treadmill speed allows a firmer answer.")
+        notes.append("Your speed was estimated from the video, so the result cannot go above \"possible\". "
+                     "Enter your treadmill speed for a firmer answer.")
     if any(s["speed_outside_reference"] for s in signs):
-        notes.append("The speed is outside the range covered by the reference runners, so percentiles are approximate.")
+        notes.append("Your speed is outside the range of the reference runners, so the percentiles are approximate.")
     return {"rule": rule["id"], "title": rule["title"], "level": level, "signs": signs, "notes": notes,
             "possible_percentile": possible, "likely_percentile": likely,
             # added keys (informational; the level above is the verdict)

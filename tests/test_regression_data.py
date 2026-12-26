@@ -127,7 +127,7 @@ def test_s005_sprint_is_refused_for_poor_tracking(golden, measured):
     assert m["cues"] == ["refilm"]
     _close("tracked_frames", m["tracked_frames"], g["tracked_frames"])
     assert m["tracked_frames"] < 0.80
-    assert any("tracked in only" in r for r in m["_findings"]["quality"]["reasons"])
+    assert any("only tracked in" in r for r in m["_findings"]["quality"]["reasons"])
 
 
 @pytest.mark.parametrize("clip", CLIP_IDS)

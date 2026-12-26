@@ -107,7 +107,7 @@ def report_md(f: dict) -> str:
     if adv.get("what_would_change"):
         lines.append("- What entering more details would change: " + " ".join(adv["what_would_change"]))
     for n in v["notes"] + f["quality"]["warnings"]:
-        if adv.get("what_would_change") and n.startswith("The result depends on running speed"):
+        if adv.get("what_would_change") and n.startswith("Your speed is uncertain in this clip"):
             continue                                              # said more concretely just above
         lines.append(f"- Note: {n}")
     lines += [f"- Limit: {x}" for x in conf["limits"]]

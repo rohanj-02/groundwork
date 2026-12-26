@@ -86,7 +86,7 @@ def test_cadence_target_is_relative_to_the_runner():
 def test_estimated_speed_states_what_entering_it_changes():
     a = ev.findings_for("video_speed")["advice"]
     assert a["confidence"]["level"] != "high"
-    assert any("Entering the treadmill speed" in w for w in a["what_would_change"])
+    assert any("Enter your treadmill speed" in w for w in a["what_would_change"])
     assert ev.findings_for("video_speed")["verdict"]["level"] != "likely"
 
 
@@ -199,3 +199,16 @@ def test_ollama_feedback_computes_advice_for_findings_without_it(monkeypatch, ju
     monkeypatch.setattr(httpx, "post", lambda *a, **k: (_ for _ in ()).throw(httpx.ConnectError("down")))
     out = fb.ollama_feedback(f, rule_, "m:1")
     assert out["source"] == "template" and out["summary"] == fb.template(judged, rule_)["summary"]
+
+
+@pytest.mark.parametrize("speed, height, ask", [
+    (None, None, "Enter your treadmill speed and height to narrow this down."),
+    (None, 175.0, "Enter your treadmill speed to narrow this down."),
+    (3.0, None, "Enter your height to narrow this down."),
+    (3.0, 175.0, None),
+])
+def test_speed_note_only_asks_for_details_that_are_missing(speed, height, ask):
+    """Reach 0.284 reads "possible" at the slow end of the speed range and "not detected" at the fast end."""
+    f = build_findings(make_runner(gait="treadmill", reach_ic=0.284, fps=60.0)[0], speed, height)[0]
+    note = next(n for n in f["verdict"]["notes"] if n.startswith("Your speed is uncertain in this clip"))
+    assert note.endswith(ask) if ask else "Enter" not in note

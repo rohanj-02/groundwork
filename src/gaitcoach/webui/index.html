@@ -308,7 +308,7 @@ function render(f,job){const v=f.verdict,[kick,head,cv]=LEVEL[v.level],R=$('repo
     h('li',{},h('div',{},c.text,recs[c.id]&&recs[c.id].target_text?h('span',{class:'target'},recs[c.id].target_text):null,
       h('span',{class:'tier',title:tierTitle(f,c.evidence_tier)},'tier '+c.evidence_tier),
       c.citations.length?h('div',{class:'cite'},citeShort(f,c.citations)):null))))));
-  const notes=[...v.notes,...f.quality.warnings].filter(n=>!(a&&a.what_would_change.length&&n.startsWith('The result depends on running speed')));
+  const notes=[...v.notes,...f.quality.warnings].filter(n=>!(a&&a.what_would_change.length&&n.startsWith('Your speed is uncertain in this clip')));
   if(a){const c=a.confidence;
     out.push(h('section',{},h('h2',{},'How sure is this'),h('p',{class:'prose'},h('b',{},'Confidence: '+c.level+'. '),c.text),
       h('ul',{class:'factors'},[...c.factors.filter(x=>x.lowers).map(x=>h('li',{},x.text)),...c.factors.filter(x=>!x.lowers).map(x=>h('li',{class:'ok'},x.text))]),
