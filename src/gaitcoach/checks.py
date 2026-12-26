@@ -16,6 +16,11 @@ def _rule() -> dict:
     return load_rule("steps")
 
 
+def heel_width() -> float:
+    """In leg lengths."""
+    return _rule()["step_width"]["heel_width"]
+
+
 def step_rate_target(spm: float) -> list[int] | None:
     """The step rate to aim for, or None when it is not low: 5 to 10% more, kept inside the goal once that is in reach."""
     r = _rule()["step_rate"]

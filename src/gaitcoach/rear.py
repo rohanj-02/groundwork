@@ -17,8 +17,8 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.signal import find_peaks
 
-from .checks import narrow_steps_check, step_rate_check
-from .extras import to_cm, typical
+from .checks import heel_width, narrow_steps_check, step_rate_check
+from .extras import reference, to_cm, typical
 from .pose import PoseSeq
 from .quality import CADENCE_RANGE, MIN_FPS, MIN_LEG_PX, MIN_STEPS, MIN_TRACKED, tracked_fraction
 
@@ -103,6 +103,14 @@ def analyze_rear(pose: PoseSeq) -> RearAnalysis:
     return res
 
 
+def belt_positions(steps: list[RearStep]) -> list[float]:
+    """Where each heel lands across the belt, in leg lengths from the line midway between the middle left and middle
+    right landing; + = right. These are the positions in the picture, so drifting across the belt shows."""
+    x = np.array([s.heel_x for s in steps])
+    left = np.array([s.side == "left" for s in steps])
+    return list(x - (np.median(x[left]) + np.median(x[~left])) / 2)
+
+
 def _reasons(pose: PoseSeq, a: RearAnalysis) -> list[str]:
     tracked = tracked_fraction(pose)
     if tracked < MIN_TRACKED:
@@ -131,10 +139,13 @@ def _reasons(pose: PoseSeq, a: RearAnalysis) -> list[str]:
 
 
 def rear_report(pose: PoseSeq, height_cm: float | None = None) -> dict:
-    """{"ok", "reasons", "checks", "items", "steps"}: what the page and the report show for a clip from behind."""
+    """{"ok", "reasons", "checks", "items", "steps", "typical_steps"}: what the page and the report show for a clip from behind.
+
+    A step's "gap" is in leg lengths and its "x", the place on the belt, in heel widths. "typical_steps" are the landings
+    of one healthy reference runner (scripts/build_reference_extras.py)."""
     a = analyze_rear(pose)
     reasons = _reasons(pose, a)
-    out = {"ok": not reasons, "reasons": reasons, "checks": [], "items": [], "steps": []}
+    out = {"ok": not reasons, "reasons": reasons, "checks": [], "items": [], "steps": [], "typical_steps": []}
     if reasons:
         return out
     out["leg_px"] = round(a.leg_px, 1)
@@ -148,6 +159,7 @@ def rear_report(pose: PoseSeq, height_cm: float | None = None) -> dict:
          "middle_half": [round(x, 3) for x in a.step_width_middle_half], "n": len(a.steps),
          "cm": None if cm is None else round(cm, 1), "typical": [round(lo, 3), round(hi, 3)],
          "text": "The sideways distance between the middles of your left and right heels as they land."}]
-    out["steps"] = [{"side": s.side, "t": round(s.frame / pose.fps, 3), "gap": round(s.gap, 3) if np.isfinite(s.gap) else None}
-                    for s in a.steps]
+    out["steps"] = [{"side": s.side, "t": round(s.frame / pose.fps, 3), "gap": round(s.gap, 3) if np.isfinite(s.gap) else None,
+                     "x": round(x / heel_width(), 2)} for s, x in zip(a.steps, belt_positions(a.steps))]
+    out["typical_steps"] = [{"side": side, "x": round(x / heel_width(), 2)} for side, x in reference()["typical_runner"]["landings"]]
     return out

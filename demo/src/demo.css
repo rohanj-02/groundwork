@@ -59,9 +59,9 @@ a { color: var(--lane); text-underline-offset: 2px; }
 .key .when::before { display: none; }
 
 /* a clip from behind: the footprints take the place of the 3D replay */
-.placement { --surface: #1d2125; --muted: #9aa3a9; --ink: #e7ebe9; --left: #4cc4ba; --right: #a892f5; display: flex; flex-direction: column; justify-content: center; padding: 14px 24px; min-width: 0; }
+.placement { --surface: #1d2125; --muted: #9aa3a9; --ink: #e7ebe9; --left: #4cc4ba; --right: #a892f5; display: flex; flex-direction: column; justify-content: center; padding: 14px 24px; min-width: 0; min-height: 0; }
 .placement h3 { font: 600 15px/1.2 var(--sans); margin: 0 0 10px; }
-.placement svg { max-width: none; max-height: calc(var(--h) - 140px); }
+.placement svg { max-width: none; flex: 0 1 auto; min-height: 0; }        /* gives way to the caption */
 .placement p { margin: 10px 0 0; max-width: 72ch; font-size: 14px; line-height: 1.45; color: #c4cbcf; }
 .placement svg text { fill: #c4cbcf; }
 .result-rear { margin-bottom: 36px; }

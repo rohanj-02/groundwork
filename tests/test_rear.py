@@ -60,6 +60,32 @@ def test_each_step_is_measured_from_the_line_of_the_other_foot():
     assert all(g == pytest.approx(0.08, abs=0.01) for g in gaps[1:-1])
 
 
+@pytest.mark.parametrize("width", [0.0, 0.084, 0.168])
+def test_each_landing_has_its_place_on_the_belt_in_heel_widths(width):
+    steps = rear_report(rear_runner(width=width, shift=0.05))["steps"]      # the middle line does not depend on the camera
+    for s in steps:
+        assert s["x"] == pytest.approx((1 if s["side"] == "right" else -1) * width / 0.084 / 2, abs=0.03)
+
+
+def test_landings_that_vary_are_not_averaged_away():
+    p = rear_runner(width=0.084)
+    n = [s.frame for s in analyze_rear(p).steps]
+    for name in ("heel", "ankle", "toe"):                        # one left landing half a heel width further out
+        side = analyze_rear(p).steps[4].side[0]
+        p.xy[n[4] - 5:n[4] + 6, LM[f"{side}_{name}"], 0] += (1 if side == "r" else -1) * 0.042 * LEG
+    x = [abs(s["x"]) for s in rear_report(p)["steps"]]
+    assert x[4] == pytest.approx(1.0, abs=0.03) and x[2] == pytest.approx(0.5, abs=0.03)
+
+
+def test_the_typical_runner_is_a_real_one_from_the_middle_of_the_reference_runners():
+    r = rear_report(rear_runner())
+    x = {side: np.array([s["x"] for s in r["typical_steps"] if s["side"] == side]) for side in ("left", "right")}
+    assert len(x["left"]) == len(x["right"]) == 16
+    typical = next(c for c in r["checks"] if c["id"] == "narrow_steps")["typical_heels"]
+    assert np.median(x["right"]) - np.median(x["left"]) == pytest.approx(typical, abs=0.15)
+    assert 0.24 < (x["left"].std() + x["right"].std()) / 2 < 0.35       # the middle half of the 327 runners
+
+
 def test_swapped_left_and_right_labels_do_not_change_the_result():
     p = rear_runner(noise=1.0)
     want = analyze_rear(p)

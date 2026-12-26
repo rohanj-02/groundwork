@@ -132,7 +132,7 @@ export default function Stage({ ref, clip, pose, beltSpeed, rear = null, video: 
           <button type="button" className="toggle" aria-pressed={tracking} onClick={() => setTracking((on) => !on)}>{t.tracking}</button>
           {failed && <p className="empty">{t.videoError}</p>}
         </div>
-        {rear ? <div className="placement"><h3>{copy.rear.placement}</h3><Footprints check={rear.checks.find((c) => c.id === "narrow_steps")} active={last ? last.side : null} legend={false} /><p>{copy.rear.placementLegend}</p></div>
+        {rear ? <div className="placement"><h3>{copy.rear.placement}</h3><Footprints rear={rear} active={last ? last.index : null} legend={false} /><p>{copy.rear.placementLegend}</p></div>
           : <PoseViewer pose={pose} beltSpeed={beltSpeed} clock={clock} />}
       </div>
       <div className="controls">

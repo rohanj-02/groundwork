@@ -130,8 +130,7 @@ svg text { font: 11px var(--sans); fill: var(--muted); }
 .footprints { display: block; max-width: 520px; }
 .footprints text { font-size: 14px; }
 .footprints .strip { opacity: .22; }
-.footprints .shoe { opacity: .9; stroke: var(--surface); stroke-width: .05; transition: opacity .15s; }
-.footprints .rest { opacity: .3; }
+.footprints .lit { stroke: var(--ink); stroke-width: .07; }
 .checks { display: grid; gap: 12px; }
 .check { border: 1px solid var(--line); border-left: 4px solid var(--tone); border-radius: 8px; background: var(--surface); padding: 14px 16px; }
 .check h4 { margin: 0 0 6px; font: 600 16px/1.3 var(--sans); }

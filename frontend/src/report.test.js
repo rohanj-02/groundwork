@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkAdvice, checkTone, factLabel, fmt, footprints, infoTile, ord, sentencesWithSources, speedTile, strideTile, wordingSource } from "./report.js";
+import { checkAdvice, checkTone, factLabel, fmt, footprints, infoTile, ord, printAlpha, sentencesWithSources, speedTile, strideTile, wordingSource } from "./report.js";
 
 describe("report formatting", () => {
   it("formats values the way the CLI report does", () => {
@@ -40,6 +40,14 @@ describe("report formatting", () => {
     expect(apart.left).toBe(-apart.right);
     expect(crossed.right - crossed.left).toBe(-0.5);
     expect([2, 1, 0.25, 0, -0.5].map((h) => footprints(h).overlap)).toEqual([0, 0, 0.75, 1, 0.5]);
+  });
+
+  it("keeps single landings visible and lets repeated ones build up", () => {
+    const stacked = (n) => 1 - (1 - printAlpha(n)) ** n;
+    expect(printAlpha(16)).toBeCloseTo(0.1, 1);
+    for (const n of [5, 16, 40, 90, 200]) expect(printAlpha(n)).toBeGreaterThanOrEqual(0.04);
+    for (const n of [16, 40, 90]) { expect(stacked(n)).toBeGreaterThan(0.75); expect(stacked(n)).toBeLessThan(0.99); }
+    expect(printAlpha(1)).toBeLessThanOrEqual(0.25);
   });
 
   it("marks a finding, and does not repeat advice the page already gives", () => {

@@ -142,7 +142,7 @@
     "kicker": "Filmed from behind",
     "summary": "Overstriding can only be checked from the side.",
     "placement": "Where the feet land, from above",
-    "placementLegend": "The treadmill belt from above. Green is the left heel, purple is the right, and the foot that just landed lights up. For a typical healthy runner, the two strips sit side by side. When they overlap by more than half, the steps are narrow.",
+    "placementLegend": "The treadmill belt from above. Each faint footprint is one landing, so the colour is strongest where the foot lands most often. Green is left, purple is right, and the latest landing is outlined. The two strips mark the usual heel positions. For a typical healthy runner they sit side by side. When they overlap by more than half, the steps are narrow.",
     "photos": "Landing photos",
     "photosLegend": "Amber marks the heel on the belt. The white line is where the other foot lands. The closer they are, the narrower the steps.",
     "photoAlt": "The {side} foot on the belt at {seconds} seconds, from behind",
@@ -150,7 +150,7 @@
     "how": "How it works from behind",
     "find": "The hips are lowest in the middle of each step, so that's where the app looks. The foot on the belt is the one with the lower heel.",
     "width": "Step width is the sideways distance between one foot and the line through the feet before and after it. Because it only compares the feet to each other, a camera that isn't straight behind the runner doesn't change it.",
-    "range": "The typical runner is the middle value of the 327 healthy runners, measured with the same code.",
+    "range": "The typical runner is one of the 327 healthy runners, chosen because their step width and the spread of their landings are both close to the middle of the group.",
     "mirrored": "This video is mirrored, so left and right are swapped.",
     "limits": "Steps count as narrow when the two heels would overlap by more than half, clear when their middles are at least a whole heel width apart, and borderline in between."
   },

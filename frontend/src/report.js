@@ -86,6 +86,11 @@ export function footprints(heels) {
   return { left: -heels / 2, right: heels / 2, overlap: Math.max(0, 1 - Math.abs(heels)) };
 }
 
+/** Opacity of one footprint out of n: about 0.1 for a normal clip, so the places a foot lands most often build up. */
+export function printAlpha(n) {
+  return Math.min(0.25, Math.max(0.04, 1 - 0.15 ** (1 / n)));
+}
+
 export function checkTone(c) {
   return { yes: "possible", low: "possible", borderline: "unknown" }[c.result] || "clear";
 }
