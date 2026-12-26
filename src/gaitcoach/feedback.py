@@ -21,7 +21,6 @@ LEVEL_TEXT = {
     "not_detected": "No overstriding was detected in this clip.",
     "inconclusive": "This clip could not be judged for overstriding.",
 }
-NOT_MEDICAL = "This is a description of one clip, not medical advice."
 OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
 DEFAULT_HEIGHT_CM = 172.0
 # Guidance constants quoted in re-filming advice; stored in findings so every number is traceable.
@@ -298,7 +297,7 @@ def _interpretation(v: dict, items: dict, cad: dict | None, rule: dict, adv_conf
                    "braking forces and more work for your knee.")
     if level == "likely":
         out.append("Lab studies link landing further ahead of your body with larger braking forces and more "
-                   "work for your knee. This describes how you ran in this clip, not what it means for you over time.")
+                   "work for your knee.")
     if level == "not_detected":
         mid = [s for s in signs if st[s["id"]] == "raised"]
         if mid:
@@ -439,7 +438,7 @@ def advice(findings: dict, rule: dict) -> dict:
     level = v["level"]
     base = {"version": 1, "rule": rule["id"], "level": level, "headline": LEVEL_TEXT[level],
             "scope": "This check covers overstriding only. It does not assess the rest of your running form.",
-            "disclaimer": NOT_MEDICAL, "filming": dict(FILMING)}
+            "filming": dict(FILMING)}
     if level == "inconclusive":
         expl, steps = _refilm(findings, rule)
         base.update(observation=expl, evidence=[], interpretation="No judgement about overstriding was made from "

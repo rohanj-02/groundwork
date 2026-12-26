@@ -6,7 +6,6 @@ import json
 
 from conftest import REPO
 
-from gaitcoach.feedback import NOT_MEDICAL
 
 _spec = importlib.util.spec_from_file_location("demo", REPO / "scripts" / "demo.py")
 demo = importlib.util.module_from_spec(_spec)
@@ -17,7 +16,7 @@ def test_demo_writes_report(tmp_path, capsys):
     assert demo.main(["--out", str(tmp_path)]) == 0
     report = (tmp_path / "report.md").read_text()
     assert report.startswith("# Running form report")
-    assert NOT_MEDICAL in report
+    assert "medical" not in report.lower()
     findings = json.loads((tmp_path / "findings.json").read_text())
     json.dumps(findings, allow_nan=False)            # strict JSON: no NaN or infinity
     assert findings["verdict"]["level"] in {"not_detected", "possible", "likely", "inconclusive"}

@@ -139,7 +139,7 @@ def test_real_findings_are_strict_json(measured, clip):
 def test_real_reports_render(measured, clip):
     from gaitcoach.cli import report_md
     md = report_md(measured(clip)["_findings"])
-    assert "not medical advice" in md.lower()
+    assert md.startswith("# ") and "medical" not in md.lower()
 
 
 def test_s003_with_frame_rate_overstated_is_refused(measured):

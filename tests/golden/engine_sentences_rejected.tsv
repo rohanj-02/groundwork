@@ -1,4 +1,4 @@
-# sentences: 8250
+# sentences: 8225
 # count	level	fact	sentence (numbers as N)	why rejected
 65	inconclusive	confidence	Not applicable: the clip was not judged.	sentence N does not state any fact it cites (confidence)
 37	inconclusive	refused.1	Overstriding can only be judged from the side.	summary judges overstriding on a clip that could not be judged

@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from . import limits
-from .feedback import DEFAULT_HEIGHT_CM, LEVEL_TEXT, NOT_MEDICAL, pct_short
+from .feedback import DEFAULT_HEIGHT_CM, LEVEL_TEXT, pct_short
 
 _CITE_SHORT = re.compile(r"^([A-Z][A-Za-z'-]+)[^.]*?\.\s.*?(\d{4})")
 
@@ -56,7 +56,7 @@ def report_md(f: dict) -> str:
                 steps.append(c["text"])
         lines += ["## What to do next", ""] + [f"{i}. {s}" for i, s in enumerate(steps, 1)] + [""]
         lines += ["## Sources used by this check", ""] + [f"- {c}" for c in cites.values()]
-        lines += ["", f"_{NOT_MEDICAL}_", ""]
+        lines.append("")
         return "\n".join(lines)
 
     # 1. observation
@@ -121,7 +121,7 @@ def report_md(f: dict) -> str:
     tiers = f["rule"].get("tiers") or {}
     if tiers:
         lines += ["", "Evidence tiers: " + " ".join(f"{k}: {t}" for k, t in tiers.items())]
-    lines += ["", f"_{f['rule']['thresholds_note']} {NOT_MEDICAL}_", ""]
+    lines += ["", f"_{f['rule']['thresholds_note']}_", ""]
     return "\n".join(lines)
 
 

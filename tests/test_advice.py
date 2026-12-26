@@ -118,7 +118,7 @@ def test_report_renders_old_findings_without_advice():
     f = dict(ev.findings_for("borderline"))
     f.pop("advice")
     md = report_md(f)
-    assert "## How sure is this" in md and "not medical advice" in md.lower()
+    assert "## How sure is this" in md and "medical" not in md.lower()
 
 
 # ---------------------------------------------------------------- validator specifics

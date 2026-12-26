@@ -54,7 +54,7 @@ Built with Python, MediaPipe, NumPy, and SciPy, with a React and three.js fronte
 
 Landing timing matches force-plate data on average: in an independent dataset, the foot touches down about 30 ms after reaching its furthest forward point, which is the delay the app uses. On a running coach's [demo of both styles](https://www.youtube.com/watch?v=xWbk3wIn-OU) with the same runner at the same pace, groundwork returns *not detected* where the coach shows no overstriding and *likely* where the coach says they overstride.
 
-This is a research prototype and has not been clinically tested. Mild cases are harder than clear ones, and a tilted camera can change a close result.
+Mild cases are harder than clear ones, and a tilted camera can change a close result.
 
 ## Try it
 
@@ -94,8 +94,6 @@ Planned, not built yet:
 Reference data comes from the [Running Injury Clinic Kinematic Dataset](https://doi.org/10.25452/figshare.plus.24255795)
 (Ferber et al. 2024) and [Fukuchi et al. 2017](https://doi.org/10.6084/m9.figshare.4543435), both CC BY 4.0. Sample clips are
 from [Arellano et al. 2015](https://doi.org/10.1371/journal.pone.0115637), CC BY 4.0.
-
-Groundwork describes one video clip. It isn't medical advice, so if something hurts, see a clinician.
 
 The two YouTube clips in the demo are by running coach Fredrik Zillén, with permission for non-commercial use.
 

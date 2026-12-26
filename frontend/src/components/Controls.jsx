@@ -33,7 +33,7 @@ export default function Controls({ samples, busy, onUpload, onSample }) {
               <select aria-label="Height unit" value={form.hunit} onChange={set("hunit")}><option>cm</option><option>in</option></select></span>
           </label>
         </div>
-        <p className="hint">With speed and height the clip is compared with runners at your pace. Without them speed is estimated from the video and the result is stated more cautiously.</p>
+        <p className="hint">Enter speed and height to compare with runners at your pace. Without them, speed is estimated from the video and the result is worded more cautiously.</p>
         <details style={{ marginTop: 10 }}><summary>Slow-motion clip?</summary>
           <label className="field" style={{ marginTop: 8 }}>Real capture rate (frames per second)
             <span className="in"><input type="number" inputMode="decimal" placeholder="for example 240" value={form.fps} onChange={set("fps")} /></span></label>

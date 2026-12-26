@@ -33,7 +33,7 @@ The [README](../README.md) has the short version.
 
 ## Results
 
-As recorded in [validation/](validation/); none of this is a clinical validation.
+As recorded in [validation/](validation/).
 
 - **Contact timing:** peak reach + 30 ms matches force-plate contact; an independent dataset (Krumm 2026) gives a best
   fit of 29.7 to 30.0 ms at 30 to 250 fps ([krumm.md](validation/krumm.md)).
