@@ -1,4 +1,4 @@
-import { infoTile, placements } from "../report.js";
+import { checkAdvice, checkTone, footprints, infoTile } from "../report.js";
 
 /** Measurements shown for information: a number, what is typical, and what it is. No verdict. */
 export function InfoItems({ items }) {
@@ -19,41 +19,80 @@ export function InfoItems({ items }) {
   );
 }
 
-/** Every landing seen from above: left and right of a line through the middle of the hips, first step at the bottom. */
-export function FootPlacement({ rear, current = null, legend = true }) {
-  const W = 480, H = 230, top = 14, bottom = 34, pts = placements(rear);
-  const lim = Math.max(0.12, ...pts.map((p) => Math.abs(p.x))) * 1.15, last = pts[pts.length - 1].t || 1;
-  const x = (v) => W / 2 + (v / lim) * (W / 2 - 40), y = (t) => H - bottom - (t / last) * (H - top - bottom);
+/** A plain answer per check: what it found, why it matters and what to try. */
+export function Checks({ checks, cues = [] }) {
+  return (
+    <div className="checks">{checks.map((c) => {
+      const advice = checkAdvice(c, cues);
+      return (
+        <div className={`check tone-${checkTone(c)}`} key={c.id}>
+          <h4>{c.label}: <b>{c.answer}</b></h4>
+          <p>{c.text}{c.why && ` ${c.why}`}</p>
+          {advice && <p><b>Try this.</b> {advice}</p>}
+        </div>
+      );
+    })}</div>
+  );
+}
+
+// A left shoe pointing up, in heel widths, with the middle of the heel at x = 0. The right shoe is its mirror image.
+const SHOE = "M-.5-.5C-.5.15.5.15.5-.5C.5-1.4.74-1.9.74-2.6C.74-3.4.45-3.75.12-3.75C-.35-3.75-.68-3.3-.68-2.6C-.68-1.9-.5-1.4-.5-.5Z";
+
+/** The belt from above: where the left and right feet land in this clip, next to a typical runner. */
+export function Footprints({ check, active = null, legend = true }) {
+  const U = 27, H = 262, base = H - 40;
+  const lane = (name, heels, cx, current) => {
+    const at = footprints(heels);
+    return (
+      <g>
+        {["left", "right"].map((side) => (
+          <rect key={side} className="strip" x={cx + (at[side] - 0.5) * U} y={8} width={U} height={base - 2} fill={`var(--${side})`} />
+        ))}
+        <line x1={cx} x2={cx} y1={8} y2={base + 6} stroke="var(--muted)" strokeDasharray="4 4" />
+        {["left", "right"].map((side, i) => (
+          <path key={side} className={current && current !== side ? "shoe rest" : "shoe"} d={SHOE} fill={`var(--${side})`}
+            transform={`translate(${cx + at[side] * U} ${base - i * 3.95 * U}) scale(${side === "left" ? U : -U} ${U})`} />
+        ))}
+        <text x={cx} y={H - 10} textAnchor="middle">{name}</text>
+      </g>
+    );
+  };
   return (
     <>
-      <svg className="placement-chart" viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Where each foot landed, left and right of the middle of the hips">
-        <line x1={W / 2} x2={W / 2} y1={top - 6} y2={H - bottom + 6} stroke="var(--muted)" strokeDasharray="4 4" />
-        {pts.map((p, i) => {
-          const on = i === current ? { stroke: "var(--ink)", strokeWidth: 2.5 } : {};
-          const title = `${p.side} foot, ${p.t.toFixed(2)} s: ${Math.abs(p.x).toFixed(2)} leg lengths to the ${p.x < 0 ? "left" : "right"}`;
-          return p.side === "left"
-            ? <circle key={p.t} cx={x(p.x)} cy={y(p.t)} r="5" fill="var(--left)" {...on}><title>{title}</title></circle>
-            : <rect key={p.t} x={x(p.x) - 4.5} y={y(p.t) - 4.5} width="9" height="9" fill="var(--right)" {...on}><title>{title}</title></rect>;
-        })}
-        {[-0.1, 0.1].map((v) => <text key={v} x={x(v)} y={H - 10} textAnchor="middle">{Math.abs(v).toFixed(1)}</text>)}
-        <text x={W / 2} y={H - 10} textAnchor="middle">middle of the hips</text>
+      <svg className="footprints" viewBox={`0 0 480 ${H}`} width="100%" role="img"
+        aria-label={`The belt seen from above. The middles of the left and right heels are ${check.heels} heel widths apart in this clip and ${check.typical_heels} for a typical runner.`}>
+        {lane("this clip", check.heels, 130, active)}
+        {lane("typical runner", check.typical_heels, 350, null)}
       </svg>
-      {legend && <p className="legend">Each mark is one landing, in leg lengths from the middle of the hips. Circles are the left foot and squares are the right. If the camera isn&apos;t straight behind you, both feet shift the same way. A mirrored video swaps left and right.</p>}
+      {legend && <p className="legend">The belt from above. Green is where the left heel lands and purple is the right heel. For a typical healthy runner, the two strips sit side by side.</p>}
+    </>
+  );
+}
+
+/** The first check as the headline, the others as cards under it. */
+export function RearResult({ checks, kicker, note, video }) {
+  const [first, ...rest] = checks;
+  return (
+    <>
+      <div className={`verdict tone-${checkTone(first)}`}>
+        <div className="kicker">{kicker}</div>
+        <h2>{first.label}: {first.answer}</h2>
+        <p className="summary">{first.text}{first.why && ` ${first.why}`}</p>
+        {first.try && <p className="summary"><b>Try this.</b> {first.try}</p>}
+        {video && <div className="meta"><span>{video}</span></div>}
+      </div>
+      <Checks checks={rest} />
+      <p className="legend">{note}</p>
     </>
   );
 }
 
 export function RearReport({ f, job }) {
-  const rear = f.rear;
+  const rear = f.rear, narrow = rear.checks.find((c) => c.id === "narrow_steps");
   return (
     <div>
-      <div className="verdict tone-unknown">
-        <div className="kicker">Filmed from behind</div>
-        <h2>Step rate and step width</h2>
-        <p className="summary">Overstriding can only be checked from the side, so this report shows your measurements with no verdict.</p>
-        <div className="meta"><span>{f.video}</span></div>
-      </div>
-      <section className="section"><h3>What was measured</h3><InfoItems items={rear.items} /></section>
+      <RearResult checks={rear.checks} kicker="Filmed from behind" note="Overstriding can only be checked from the side." video={f.video} />
+      <section className="section"><h3>Where the feet land</h3><Footprints check={narrow} /></section>
       {rear.frames && rear.frames.length > 0 && (
         <section className="section"><h3>Landings frame by frame</h3>
           <div className="film">{rear.frames.map((k) => (
@@ -61,10 +100,10 @@ export function RearReport({ f, job }) {
               <img src={`/jobs/${job}/${k.file}`} alt={`The ${k.side} foot on the belt at ${k.t.toFixed(2)} seconds, from behind`} loading="lazy" />
               <figcaption><span>{k.t.toFixed(2)} s, {k.side}</span></figcaption>
             </figure>))}</div>
-          <p className="legend">White is a vertical line through the middle of the hips. Orange marks the heel on the belt.</p>
+          <p className="legend">Orange marks the heel on the belt. The white line is where the other foot lands. The closer they are, the narrower the steps.</p>
         </section>
       )}
-      <section className="section"><h3>Where each foot lands</h3><FootPlacement rear={rear} /></section>
+      <section className="section"><h3>What was measured</h3><InfoItems items={rear.items} /></section>
     </div>
   );
 }

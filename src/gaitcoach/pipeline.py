@@ -10,6 +10,7 @@ import numpy as np
 
 from . import feedback as fb
 from . import quality, reference
+from .checks import step_rate_check
 from .extras import side_extras
 from .pose import PoseSeq, extract
 from .rear import rear_report
@@ -63,7 +64,8 @@ def build_findings(pose: PoseSeq, speed_ms: float | None = None, height_cm: floa
         cc = cadence_context(side.cadence_spm, speed)
         findings["summary"]["cadence_reference"] = {p: cc["reference"][p] for p in ("10", "50", "90")}
         findings["summary"]["cadence_context"] = cc
-        findings["extras"] = side_extras(pose, side, height_cm)     # information; the verdict is already made
+        findings["checks"] = [step_rate_check(side.cadence_spm)]    # the verdict is already made; this never changes it
+        findings["extras"] = side_extras(pose, side, height_cm)     # information
     if view == "front_back":
         findings["rear"] = rear_report(pose, height_cm)
     findings["rule"] = {
@@ -148,14 +150,14 @@ def key_frames(video: Path, pose: PoseSeq, side: SideAnalysis, out_dir: Path, n:
 
 
 def rear_frames(video: Path, pose: PoseSeq, rear: dict, out_dir: Path, n: int = 6) -> list[dict]:
-    """Save mid-stance frames from behind: a vertical line through the middle of the hips, and the heel on the belt."""
+    """Save mid-stance frames from behind: the heel on the belt, and a vertical line where the other foot lands."""
     import cv2
 
-    by_side = {s: [x for x in rear["steps"] if x["side"] == s] for s in ("left", "right")}
+    by_side = {s: [x for x in rear["steps"] if x["side"] == s and x["gap"] is not None] for s in ("left", "right")}
     chosen = []
     for s, steps in by_side.items():
-        med = float(np.median([x["offset"] for x in steps]))
-        chosen += sorted(steps, key=lambda x: abs(x["offset"] - med))[:n // 2]
+        med = float(np.median([x["gap"] for x in steps]))
+        chosen += sorted(steps, key=lambda x: abs(x["gap"] - med))[:n // 2]
     cap, out = cv2.VideoCapture(str(video)), []
     amber, white = (40, 170, 255), (255, 255, 255)
     for k, x in enumerate(sorted(chosen, key=lambda x: x["t"])):
@@ -168,14 +170,15 @@ def rear_frames(video: Path, pose: PoseSeq, rear: dict, out_dir: Path, n: int = 
         hip, heel = (hips[0] + hips[1]) / 2, max(heels, key=lambda q: q[1])
         leg = float(heel[1] - hip[1])
         P = lambda q: (int(round(q[0])), int(round(q[1])))      # noqa: E731
-        cv2.line(img, P(hip), P((hip[0], heel[1] + 0.06 * leg)), white, 2, cv2.LINE_AA)
+        other = heel[0] - (1 if x["side"] == "right" else -1) * x["gap"] * rear["leg_px"]
+        cv2.line(img, P((other, heel[1] - 0.45 * leg)), P((other, heel[1] + 0.06 * leg)), white, 2, cv2.LINE_AA)
         cv2.circle(img, P(heel), 7, amber, -1, cv2.LINE_AA)
         half = int(0.62 * leg)
         x0 = int(np.clip(hip[0] - half, 0, max(0, pose.width - 2 * half)))
         y0, y1 = int(np.clip(hip[1] - 0.25 * leg, 0, pose.height)), int(np.clip(heel[1] + 0.15 * leg, 0, pose.height))
         name = f"rear_{k}.jpg"
         cv2.imwrite(str(out_dir / name), img[y0:y1, x0:x0 + 2 * half], [cv2.IMWRITE_JPEG_QUALITY, 88])
-        out.append({"file": name, "t": x["t"], "side": x["side"], "offset": x["offset"]})
+        out.append({"file": name, "t": x["t"], "side": x["side"], "gap": x["gap"]})
     cap.release()
     return out
 

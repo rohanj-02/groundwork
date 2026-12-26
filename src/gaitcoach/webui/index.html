@@ -272,12 +272,15 @@ function infoItems(items){return[h('div',{class:'tiles'},items.map(e=>{const nd=
     return h('div',{class:'tile'},h('div',{class:'k'},e.label),h('div',{class:'n'},e.cm==null?own+' ':Math.round(e.cm)+' ',h('small',{},e.cm==null?e.unit:'cm')),
       h('div',{class:'s'},[e.cm==null?'':own+' '+e.unit,e.typical?`healthy treadmill runners ${e.typical[0].toFixed(nd)} to ${e.typical[1].toFixed(nd)}`:''].filter(Boolean).join('; ')));})),
   h('ul',{},items.map(e=>h('li',{},h('b',{},e.label+'. '),e.text)))];}
+function checkCards(list,cues){return list.map(c=>{const tone={yes:'possible',low:'possible',borderline:'unknown'}[c.result]||'clear',tip=c.id==='step_rate'&&(cues||[]).some(q=>q.id==='cadence_up')?null:c.try;
+  return h('div',{class:'verdict',style:{'--v':`var(--${tone})`}},h('h3',{},`${c.label}: ${c.answer}`),h('p',{},c.text+(c.why?' '+c.why:'')),tip?h('p',{},h('b',{},'Try this. '),tip):null);});}
 function renderRear(f,job){const r=f.rear;
-  $('report').replaceChildren(h('div',{class:'verdict',style:{'--v':'var(--unknown)'}},h('div',{class:'kicker'},'Filmed from behind'),h('h3',{},'Step rate and step width'),
-      h('p',{},'Overstriding can only be checked from the side, so this report shows your measurements with no verdict.'),h('div',{class:'src'},f.video)),
+  $('report').replaceChildren(h('div',{class:'verdict',style:{'--v':'var(--unknown)'}},h('div',{class:'kicker'},'Filmed from behind'),h('h3',{},'Narrow steps and step rate'),
+      h('p',{},'Overstriding can only be checked from the side. From behind, the app checks for narrow steps and a low step rate.'),h('div',{class:'src'},f.video)),
+    h('section',{},h('h2',{},'Results'),...checkCards(r.checks)),
     h('section',{},h('h2',{},'What was measured'),...infoItems(r.items)),
     h('section',{},h('h2',{},'Landings frame by frame'),h('div',{class:'film'},(r.frames||[]).map(k=>h('figure',{},h('img',{src:`/jobs/${job}/${k.file}`,alt:`The ${k.side} foot on the belt at ${k.t.toFixed(2)} seconds, from behind`,loading:'lazy'}),
-      h('figcaption',{},h('span',{},k.t.toFixed(2)+' s, '+k.side))))),h('p',{class:'legend'},'White is a vertical line through the middle of the hips. Orange marks the heel on the belt.')));
+      h('figcaption',{},h('span',{},k.t.toFixed(2)+' s, '+k.side))))),h('p',{class:'legend'},'Orange marks the heel on the belt. The white line is where the other foot lands. The closer they are, the narrower the steps.')));
   show('report');window.scrollTo({top:0,behavior:'smooth'});}
 function render(f,job){if(f.rear&&f.rear.ok)return renderRear(f,job);const v=f.verdict,[kick,head,cv]=LEVEL[v.level],R=$('report');const out=[];const a=f.advice||null;
   const summary=f.feedback.summary.replace(OLD_HEAD,'');
@@ -306,7 +309,7 @@ function render(f,job){if(f.rear&&f.rear.ok)return renderRear(f,job);const v=f.v
   const speedN=sp.speed_ms?(sp.speed_ms*3.6).toFixed(1):si&&si.range_kmh?si.range_kmh[0]+'–'+si.range_kmh[1]:sp.ll_per_s.toFixed(1);
   const speedS=(sp.speed_ms||(si&&si.range_kmh)?'km/h · ':'leg lengths/s · ')+sp.source;
   out.push(h('section',{},h('h2',{},'Clip facts'),h('div',{class:'tiles'},
-    h('div',{class:'tile'},h('div',{class:'k'},'Step rate (context, not a fault)'),h('div',{class:'n'},sm.cadence_spm.toFixed(0)),
+    h('div',{class:'tile'},h('div',{class:'k'},'Step rate'),h('div',{class:'n'},sm.cadence_spm.toFixed(0)),
       h('div',{class:'s'},cad?(cad.placeable?`per minute · reference ${cad.reference['10']} to ${cad.reference['90']} at this speed`:'per minute · needs your speed to compare'):`per minute · typical ${cr['10'].toFixed(0)} to ${cr['90'].toFixed(0)}`)),
     h('div',{class:'tile'},h('div',{class:'k'},'Landings measured'),h('div',{class:'n'},sm.steps),h('div',{class:'s'},`rhythm steady to ${sm.rhythm_scatter_ms.toFixed(0)} ms`)),
     h('div',{class:'tile'},h('div',{class:'k'},'Speed'),h('div',{class:'n'},speedN),h('div',{class:'s'},speedS)),
@@ -319,6 +322,7 @@ function render(f,job){if(f.rear&&f.rear.ok)return renderRear(f,job);const v=f.v
     h('li',{},h('div',{},c.text,recs[c.id]&&recs[c.id].target_text?h('span',{class:'target'},recs[c.id].target_text):null,
       h('span',{class:'tier',title:tierTitle(f,c.evidence_tier)},'tier '+c.evidence_tier),
       c.citations.length?h('div',{class:'cite'},citeShort(f,c.citations)):null))))));
+  if(f.checks)out.push(h('section',{},h('h2',{},'Also checked'),...checkCards(f.checks,f.feedback.cues)));
   const notes=[...v.notes,...f.quality.warnings].filter(n=>!(a&&a.what_would_change.length&&n.startsWith('Your speed is uncertain in this clip')));
   if(a){const c=a.confidence;
     out.push(h('section',{},h('h2',{},'How sure is this'),h('p',{class:'prose'},h('b',{},'Confidence: '+c.level+'. '),c.text),

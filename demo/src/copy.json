@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "groundwork: overstriding check from a treadmill video",
-    "description": "Six treadmill clips with the app's results: a 3D replay, each landing, how far the foot lands ahead of the hip, the verdict, and step width from behind.",
+    "description": "Six treadmill clips with the app's results: a 3D replay, each landing, how far the foot lands ahead of the hip, the overstriding verdict, step rate, and narrow steps from behind.",
     "previewAlt": "App result for one clip: overstriding is possible, with a 3D replay paused at a landing",
     "noScript": "This page needs JavaScript to show the clips and results. See the project at"
   },
@@ -12,7 +12,7 @@
   "intro": {
     "lead": "groundwork is a local pipeline that checks for overstriding from a side-view treadmill phone video. It tracks body pose, finds each landing, and measures how far the foot lands ahead of the hip. Then it compares the result with 327 healthy runners, adjusted for speed.",
     "overstriding": "Overstriding means landing with the foot too far ahead of the hips, so each step acts a bit like a brake.",
-    "saved": "These are saved results from the app. To analyse your own video, run it locally. [Setup is in the repo](repo)."
+    "saved": "The app also checks for a low step rate, and for narrow steps when the clip is filmed from behind. These are saved results from the app. To analyse your own video, run it locally. [Setup is in the repo](repo)."
   },
   "picker": {
     "heading": "Pick a clip",
@@ -22,7 +22,7 @@
     "names": "Clip names are the author's description of each run. The verdict comes from the app.",
     "loading": "Loading clip",
     "loadError": "Could not load the result for this clip. Reload the page to try again.",
-    "rear": "No verdict: step rate and step width",
+    "rear": "Narrow steps: **{answer}**",
     "sideGroup": "From the side",
     "rearGroup": "From behind"
   },
@@ -49,11 +49,9 @@
     "keyRight": "leg it labels right",
     "keyDistance": "foot ahead of hip at landing",
     "time": "{seconds} s of {total} s",
-    "rearLanding": "Landing {number}, {side} foot: heel **{distance} leg lengths** {where} the middle of the hips",
-    "ownSide": "outside",
-    "past": "past",
+    "rearLanding": "Landing {number}, {side} foot",
     "keyHeel": "heel on the belt",
-    "keyMiddle": "middle of the hips"
+    "keyOther": "where the other foot lands"
   },
   "result": {
     "label": "Result",
@@ -142,18 +140,22 @@
   },
   "rear": {
     "kicker": "Filmed from behind",
-    "heading": "Step rate and step width",
-    "summary": "Overstriding can only be checked from the side, so the app shows measurements here with no verdict.",
-    "placement": "Where each foot lands",
+    "summary": "Overstriding can only be checked from the side.",
+    "placement": "Where the feet land, from above",
+    "placementLegend": "The treadmill belt from above. Green is the left heel, purple is the right, and the foot that just landed lights up. For a typical healthy runner, the two strips sit side by side. When they overlap by more than half, the steps are narrow.",
     "photos": "Landing photos",
-    "photosLegend": "White is a vertical line through the middle of the hips, and amber marks the heel on the belt.",
+    "photosLegend": "Amber marks the heel on the belt. The white line is where the other foot lands. The closer they are, the narrower the steps.",
     "photoAlt": "The {side} foot on the belt at {seconds} seconds, from behind",
     "photoCaption": "{seconds} s, {side}",
     "how": "How it works from behind",
     "find": "The hips are lowest in the middle of each step, so that's where the app looks. The foot on the belt is the one with the lower heel.",
     "width": "Step width is the sideways distance between one foot and the line through the feet before and after it. Because it only compares the feet to each other, a camera that isn't straight behind the runner doesn't change it.",
-    "range": "The typical range comes from running the same code on the 327 healthy runners.",
+    "range": "The typical runner is the middle value of the 327 healthy runners, measured with the same code.",
     "mirrored": "This video is mirrored, so left and right are swapped.",
-    "placementLegend": "Each mark in the plot is one landing, in leg lengths from the middle of the hips. Circles are the left foot and squares are the right. If the camera isn't straight behind the runner, both feet shift the same way."
+    "limits": "Steps count as narrow when the two heels would overlap by more than half, clear when their middles are at least a whole heel width apart, and borderline in between."
+  },
+  "stepRate": {
+    "heading": "Also checked",
+    "how": "Below 160 steps per minute counts as low. The app then suggests 5 to 10% more steps at the same speed, aiming for 160 to 170."
   }
 }

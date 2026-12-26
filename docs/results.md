@@ -11,7 +11,9 @@ The [README](../README.md) has the short version.
 - **Landing detection** works from whichever ankle is furthest ahead of the hip, so pose-model left/right swaps do not
   break it. Contact is placed 30 ms after peak forward reach, a delay measured against force plates.
 - **Two signs** decide overstriding: foot ahead of hip at landing and shin angle just after landing. A single sign that
-  stands out gives "possible"; both give "likely". Knee bend and step rate are shown as information only.
+  stands out gives "possible"; both give "likely". Knee bend and step rate are not part of the verdict.
+- **Low step rate** means below 160 steps per minute. The app suggests 5 to 10% more at the same speed, kept between 160 and 170. Below 147, it goes up in stages. Published studies link lower step rates to more injuries, but none sets 160 as the limit. Step rates are lower for taller runners and at slower speeds. In the reference dataset, 21% of healthy and 31% of injured runners were below 160. That difference disappears once height, speed and sex are taken into account.
+- **Narrow steps** turns the rule that left and right footprints should not overlap (Souza 2016) into a distance: half a heel width for "yes" and a whole heel width for "no". 14% of the healthy reference runners get a "yes". Injured runners in the same dataset did not have narrower steps, so the report does not call it an injury risk. `scripts/compare_steps_rule.py` prints these numbers.
 - **Speed** comes from the treadmill setting if entered, otherwise from the lowest toe's speed in the video (plus or
   minus 10%). A speed estimated from video never yields "likely".
 - **Stride length** is belt speed times stride time (two steps), the treadmill definition, in metres and leg lengths.

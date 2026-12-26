@@ -81,7 +81,16 @@ export function infoTile(e) {
   return { label: e.label, value: fmt(e.cm, "cm"), unit: "cm", sub: [`${own} ${e.unit}`, typical].filter(Boolean).join("; ") };
 }
 
-/** Where each foot landed from behind: x in leg lengths from the middle of the hips, + = right in the picture. */
-export function placements(rear) {
-  return rear.steps.map((s) => ({ side: s.side, t: s.t, x: s.side === "left" ? -s.offset : s.offset }));
+/** Middles of the left and right heel, in heel widths from the line between them, and the share of a heel that overlaps. */
+export function footprints(heels) {
+  return { left: -heels / 2, right: heels / 2, overlap: Math.max(0, 1 - Math.abs(heels)) };
+}
+
+export function checkTone(c) {
+  return { yes: "possible", low: "possible", borderline: "unknown" }[c.result] || "clear";
+}
+
+/** What to try for a check, or null when a suggestion on the page already says it. */
+export function checkAdvice(c, cues = []) {
+  return c.id === "step_rate" && cues.some((q) => q.id === "cadence_up") ? null : c.try;
 }

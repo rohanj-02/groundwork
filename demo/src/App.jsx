@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { InfoItems } from "../../frontend/src/components/Info.jsx";
+import { Checks, InfoItems, RearResult } from "../../frontend/src/components/Info.jsx";
 import { Cues, Verdict } from "../../frontend/src/components/Report.jsx";
 import { fmt, LEVEL, ord } from "../../frontend/src/report.js";
 import HowItWorks from "./HowItWorks.jsx";
@@ -34,7 +34,7 @@ function Picker({ current }) {
         <a key={c.slug} href={`#${c.slug}`} aria-current={c === current ? "true" : undefined}>
           <span className="clip-name">{c.name}</span>
           <span className="clip-speed">{fill(t.speed, { mph: mph(c.speed_ms) })}</span>
-          <span className="clip-verdict">{c.view === "rear" ? t.rear : rich(t.verdict, { verdict: <VerdictWord level={c.level} /> })}</span>
+          <span className="clip-verdict">{c.view === "rear" ? rich(t.rear, { answer: c.narrow }) : rich(t.verdict, { verdict: <VerdictWord level={c.level} /> })}</span>
         </a>
       ))}
     </div>
@@ -91,19 +91,14 @@ function Photos({ clip, f, onPick }) {
   );
 }
 
-/** A clip from behind: measurements, photos and how they are made. There is no verdict and no 3D replay. */
+/** A clip from behind: narrow steps and step rate, photos and how they are measured. There is no 3D replay. */
 function Rear({ clip, f, pose, stage, picked }) {
   const t = copy.rear, rear = f.rear;
   return (
     <div>
       <Stage ref={stage} clip={clip} pose={pose} rear={rear} video={file(clip, "video.mp4")} poster={file(clip, "poster.jpg")} still={0} reveal={picked} />
       <section className="result-rear" aria-label={copy.result.label}>
-        <div className="verdict tone-unknown">
-          <div className="kicker">{t.kicker}</div>
-          <h2>{t.heading}</h2>
-          <p className="summary">{t.summary}</p>
-        </div>
-        <InfoItems items={rear.items} />
+        <RearResult checks={rear.checks} kicker={t.kicker} note={t.summary} />
       </section>
       <section className="section">
         <h3>{t.photos}</h3>
@@ -125,8 +120,9 @@ function Rear({ clip, f, pose, stage, picked }) {
         <h3>{t.how}</h3>
         <p className="prose">{t.find}</p>
         <p className="prose">{t.width}</p>
+        <p className="prose">{t.limits}</p>
         <p className="prose">{t.range}</p>
-        <p className="prose">{t.placementLegend}</p>
+        <p className="prose">{copy.stepRate.how}</p>
       </section>
     </div>
   );
@@ -185,6 +181,11 @@ export default function App() {
               <h3>{copy.next.heading}</h3>
               <Cues f={f} />
               <p className="legend">{rich(copy.next.legend, { tierB: f.rule.tiers.B, tierC: f.rule.tiers.C })}</p>
+            </section>
+            <section className="section">
+              <h3>{copy.stepRate.heading}</h3>
+              <Checks checks={f.checks} cues={f.feedback.cues} />
+              <p className="legend">{copy.stepRate.how}</p>
             </section>
             <section className="section">
               <h3>{copy.extras.heading}</h3>

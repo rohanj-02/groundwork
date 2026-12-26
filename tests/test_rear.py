@@ -1,5 +1,7 @@
-"""rear.py: steps, step width and foot placement from a camera behind the treadmill."""
+"""rear.py: steps and step width from a camera behind the treadmill."""
 from __future__ import annotations
+
+import re
 
 import numpy as np
 import pytest
@@ -44,11 +46,18 @@ def test_step_width_and_rate_of_a_known_runner(width, fps):
     assert all(x.side != y.side for x, y in zip(a.steps, a.steps[1:]))
 
 
-def test_a_camera_off_to_one_side_moves_the_foot_lines_but_not_the_step_width():
+def test_a_camera_off_to_one_side_does_not_change_the_step_width():
     straight, off = analyze_rear(rear_runner()), analyze_rear(rear_runner(shift=0.05))
     assert off.step_width == pytest.approx(straight.step_width, abs=0.002)
-    assert off.offset["right"] - straight.offset["right"] == pytest.approx(0.05, abs=0.005)
-    assert off.offset["left"] - straight.offset["left"] == pytest.approx(-0.05, abs=0.005)
+    moved = off.steps[3].heel_x * off.leg_px - straight.steps[3].heel_x * straight.leg_px
+    assert moved == pytest.approx(0.05 * LEG, abs=1)              # the feet did move in the picture
+
+
+def test_each_step_is_measured_from_the_line_of_the_other_foot():
+    r = rear_report(rear_runner(width=0.08))
+    gaps = [s["gap"] for s in r["steps"]]
+    assert gaps[0] is None and gaps[-1] is None                  # no step on one side of them
+    assert all(g == pytest.approx(0.08, abs=0.01) for g in gaps[1:-1])
 
 
 def test_swapped_left_and_right_labels_do_not_change_the_result():
@@ -87,20 +96,20 @@ def test_nobody_tracked():
     assert not rear_report(p)["ok"]
 
 
-def test_report_gives_information_and_no_verdict():
+def test_report_gives_the_numbers():
     r = rear_report(rear_runner(width=0.08), height_cm=175)
     assert r["ok"] and [i["id"] for i in r["items"]] == ["step_rate", "step_width"]
     w = r["items"][1]
     assert w["value"] == pytest.approx(0.08, abs=0.006) and w["cm"] == pytest.approx(0.08 * 0.49 * 175, abs=0.6)
     assert w["typical"][0] < w["typical"][1]
     text = " ".join(i["text"] for i in r["items"]).lower()
-    assert "overstrid" not in text and "should" not in text and "injur" not in text
+    assert "overstrid" not in text and "injur" not in text
     assert "cm" in w and rear_report(rear_runner())["items"][1]["cm"] is None      # no height, no centimetres
 
 
-@pytest.mark.parametrize("width,words", [(0.0, "almost the same line"), (0.08, "either side"), (-0.08, "cross")])
+@pytest.mark.parametrize("width,words", [(0.0, "almost the same line"), (0.06, "a little"), (0.12, "space between"), (-0.08, "cross")])
 def test_step_width_in_words(width, words):
-    assert words in rear_report(rear_runner(width=width))["items"][1]["text"]
+    assert words in rear_report(rear_runner(width=width))["checks"][0]["text"]
 
 
 # ---------------------------------------------------------------- through the pipeline and the report
@@ -113,7 +122,7 @@ def test_a_rear_clip_gets_a_rear_report_and_no_overstriding_verdict():
     assert f["verdict"]["level"] == "inconclusive"               # overstriding still needs a side view
     md = report_md(f)
     assert "Step width" in md and "almost the same line" in md and "Overstriding" in md
-    assert "could not be judged" not in md and "nan" not in md.lower()
+    assert "could not be judged" not in md and not re.search(r"\bnan\b", md.lower())
 
 
 def test_an_unusable_rear_clip_says_why():
