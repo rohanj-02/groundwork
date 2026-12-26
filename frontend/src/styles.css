@@ -127,8 +127,17 @@ svg text { font: 11px var(--sans); fill: var(--muted); }
 .tile .n { font: 500 24px/1.2 var(--sans); }
 .tile .s { font-size: 12px; color: var(--muted); }
 .tile .n small { font-size: 14px; font-weight: 400; white-space: nowrap; }
-.placement-chart { display: block; max-width: 560px; }
-@media (max-width: 760px) { .placement-chart text { font-size: 14px; } }
+.footprints { display: block; max-width: 520px; }
+.footprints text { font-size: 14px; }
+.footprints .strip { opacity: .22; }
+.footprints .lit { stroke: var(--ink); stroke-width: .07; }
+.checks { display: grid; gap: 12px; }
+.check { border: 1px solid var(--line); border-left: 4px solid var(--tone); border-radius: 8px; background: var(--surface); padding: 14px 16px; }
+.check h4 { margin: 0 0 6px; font: 600 16px/1.3 var(--sans); }
+.check h4 b { color: var(--tone); font-weight: 600; }
+.check p { margin: 0; max-width: 75ch; }
+.check p + p { margin-top: 6px; }
+.checks + .legend { margin: 8px 0 28px; }
 .notes.about { margin-top: 12px; }
 .legend.lead { margin: 0 0 10px; }
 .cues { margin: 0; padding: 0; list-style: none; counter-reset: c; }

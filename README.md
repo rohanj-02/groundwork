@@ -2,7 +2,7 @@
 
 Local pipeline that checks for overstriding from a side-view treadmill phone video. It tracks body pose, finds each landing, measures how far the foot lands ahead of the hip, and compares the result with 327 healthy runners, adjusted for speed. Low-quality clips are rejected with a reason.
 
-**[Open the demo](https://pages.rohan-jain.com/groundwork/)** for results on four clips.
+**[Open the demo](https://pages.rohan-jain.com/groundwork/)** for results on six clips.
 
 <table>
 <tr>
@@ -25,8 +25,8 @@ Given a side-view clip, groundwork outputs a report with a verdict, landing phot
 
 - Landings are found from whichever foot is furthest forward, so left/right swaps from the pose tracker do not break landing detection.
 - Measurements are scaled to leg length and compared with motion-capture data adjusted for running speed, so tall and short runners compare fairly.
-- Side-view reports also show how much the runner bounces and how far they lean forward, for information.
-- A clip filmed from behind gives step rate, step width, and a plot of where each foot lands. There is no verdict from this view.
+- Side-view reports also show how much the runner bounces and how far they lean forward (for information). A step rate below 160 steps per minute counts as low, with a target to try.
+- Clips filmed from behind are checked for narrow steps (where the left and right footprints overlap) and a low step rate. A drawing shows the runner's footprints next to a typical runner's.
 - A quality check runs first: wrong camera angle, too few landings, or poor tracking produces a refusal and steps to re-film.
 - Each sentence of the feedback opens to show the measurement behind it. An optional language model can reword the text, and a checker rejects wording that does not match the numbers.
 
@@ -48,7 +48,7 @@ flowchart LR
     X -- no, twice --> A
 ```
 
-The verdict comes from two measurements: how far the foot lands ahead of the hip, and the shin angle just after landing. If one stands out, or both are fairly high, overstriding is *possible*. If both stand out and the treadmill speed was entered, it is *likely*. The limits and the studies behind each are in [one rule file](src/gaitcoach/rules/overstride.yaml).
+The verdict comes from two measurements: how far the foot lands ahead of the hip, and the shin angle just after landing. If one stands out, or both are fairly high, overstriding is *possible*. If both stand out and the treadmill speed was entered, it is *likely*. The limits and the studies behind each are in [one rule file](src/gaitcoach/rules/overstride.yaml). The limits for step rate and narrow steps are in [a second rule file](src/gaitcoach/rules/steps.yaml). They don't affect the overstriding verdict.
 
 Built with Python, MediaPipe, NumPy, and SciPy, with a React and three.js frontend and about 2,000 tests.
 
@@ -56,7 +56,7 @@ Built with Python, MediaPipe, NumPy, and SciPy, with a React and three.js fronte
 
 Landing timing matches force-plate data on average: in an independent dataset, the foot touches down about 30 ms after reaching its furthest forward point, which is the delay the app uses. On a running coach's [demo of both styles](https://www.youtube.com/watch?v=xWbk3wIn-OU) with the same runner at the same pace, groundwork returns *not detected* where the coach shows no overstriding and *likely* where the coach says they overstride.
 
-On two clips from behind, the app was compared against frame-by-frame labels made by two AI models. It found every labelled step within two frames and on the correct foot.
+On two clips from behind, the app was compared against frame-by-frame labels from two AI models. It found every labelled step within two frames on the correct foot, and matched both sets of labels on narrow steps.
 
 Mild cases are harder than clear ones, and a tilted camera can change a close result.
 

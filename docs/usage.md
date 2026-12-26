@@ -44,9 +44,11 @@ other videos are still analysed, and the exit code is 1.
 
 ## Filmed from behind
 
-Upload or analyse a clip from behind the treadmill the same way. The report shows step rate, step width, and where each foot lands relative to the middle of the hips. It gives no verdict because overstriding can only be seen from the side.
+Upload or analyse a clip from behind the treadmill the same way. The report checks for narrow steps and a low step rate, and draws where the feet land next to a typical runner's. Overstriding can only be checked from the side.
 
-Step width is the sideways distance between one foot and the line through the feet before and after it, so a camera that isn't straight behind the runner doesn't change it. Expect an error of about 2 cm, which matters if the runner's feet land close to the same line.
+Steps are narrow when the heels would overlap by more than half (less than 0.042 leg lengths between their middles), and clear at a whole heel width or more (0.084). In between is borderline.
+
+Step width is the sideways distance between one foot and the line through the feet before and after it, so a camera that isn't straight behind the runner doesn't change it. Expect an error of about 2 cm.
 
 Keep both feet in view, and make sure nobody else is standing close to the runner. If the video is mirrored, left and right are swapped.
 

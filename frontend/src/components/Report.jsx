@@ -1,4 +1,4 @@
-import { InfoItems, RearReport } from "./Info.jsx";
+import { Checks, InfoItems, RearReport } from "./Info.jsx";
 import PoseViewer from "./PoseViewer.jsx";
 import { citeShort, fmt, LEVEL, ord, sentencesWithSources, speedTile, strideTile, wordingSource } from "../report.js";
 
@@ -182,7 +182,7 @@ export default function Report({ f, job, pose }) {
       </section>
       <section className="section"><h3>Clip facts</h3>
         <div className="tiles">
-          <div className="tile"><div className="k">Step rate (context, not a fault)</div><div className="n">{sm.cadence_spm.toFixed(0)}</div>
+          <div className="tile"><div className="k">Step rate</div><div className="n">{sm.cadence_spm.toFixed(0)}</div>
             <div className="s">{cad ? (cad.placeable ? `per minute; reference ${cad.reference["10"]} to ${cad.reference["90"]} at this speed` : "per minute; needs your speed to compare") : `per minute; typical ${cr["10"].toFixed(0)} to ${cr["90"].toFixed(0)}`}</div></div>
           {stride && <div className="tile"><div className="k">Stride length (context)</div><div className="n">{stride.value} {stride.unit}</div><div className="s">{stride.sub}</div></div>}
           <div className="tile"><div className="k">Landings measured</div><div className="n">{sm.steps}</div><div className="s">rhythm steady to {sm.rhythm_scatter_ms.toFixed(0)} ms</div></div>
@@ -203,6 +203,7 @@ export default function Report({ f, job, pose }) {
           <Cues f={f} />
         </section>
       )}
+      {f.checks && <section className="section"><h3>Also checked</h3><Checks checks={f.checks} cues={f.feedback.cues} /></section>}
       {a ? (
         <section className="section"><h3>How sure is this</h3>
           <p className="prose"><b>Confidence: {a.confidence.level}.</b> {a.confidence.text}</p>

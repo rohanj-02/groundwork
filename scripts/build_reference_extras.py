@@ -3,13 +3,15 @@
 The runners are the ones behind reference_ric2024.json (same selection and quality checks). Their 3D joint
 centres are projected to the side for bounce (`extras.bounce_per_step`) and to the back for step width
 (`rear.analyze_rear`), at 30 frames per second like a phone video. The dataset's own step width and
-vertical travel are used only as a check.
+vertical travel are used only as a check. The page draws the landings of one runner, the one nearest the middle of the
+group in both step width and how much each foot's landings vary.
 
     python scripts/build_reference_extras.py      # needs data/ric2024/trials; writes data/reference_extras.json
 """
 from __future__ import annotations
 
 import json
+import re
 import sys
 import warnings
 from multiprocessing import Pool
@@ -24,11 +26,12 @@ import build_reference_ric as base  # noqa: E402
 from gaitcoach import ric  # noqa: E402
 from gaitcoach.extras import bounce_per_step  # noqa: E402
 from gaitcoach.pose import LM, N_LANDMARKS, PoseSeq  # noqa: E402
-from gaitcoach.rear import analyze_rear  # noqa: E402
+from gaitcoach.rear import analyze_rear, belt_positions  # noqa: E402
 from gaitcoach.side import analyze_side  # noqa: E402
 
 OUT = REPO / "src/gaitcoach/data/reference_extras.json"
 PCTS = (5, 10, 25, 50, 75, 90, 95)
+LANDINGS = 32      # about 12 seconds, like a phone clip
 
 
 def rear_pose(trial: ric.Trial, fps: float) -> PoseSeq:
@@ -54,7 +57,11 @@ def measure(args) -> dict:
     r = analyze_rear(rear_pose(t, 33.3))
     both = lambda k: float(np.mean([np.nan if t.dv[s].get(k) is None else t.dv[s][k]      # noqa: E731
                                     for s in ("left", "right")]))
-    return {"bounce": float(np.median(b)), "step_width": r.step_width, "leg_mm": t.leg_mm, "steps": len(r.steps),
+    first = r.steps[:LANDINGS]
+    x, left = np.array(belt_positions(first)), np.array([s.side == "left" for s in first])
+    return {"landings": [[s.side, round(float(v), 4)] for s, v in zip(first, x)],
+            "spread": float((x[left].std() + x[~left].std()) / 2),
+            "bounce": float(np.median(b)), "step_width": r.step_width, "leg_mm": t.leg_mm, "steps": len(r.steps),
             "turns": float(np.mean([x.side != y.side for x, y in zip(r.steps, r.steps[1:])])) if len(r.steps) > 1 else 0.0,
             "rear_spm": r.cadence_spm, "side_spm": side.cadence_spm,
             "dv_width": both("STEP_WIDTH") * 1000, "dv_bounce": both("VERTICAL_OSCILLATION")}
@@ -84,7 +91,14 @@ def main() -> int:
         v = col(k)[np.isfinite(col(k))]
         out["measures"][k] = {"n": len(v), "percentiles": {str(p): round(float(np.percentile(v, p)), 4) for p in PCTS}}
         print(k, out["measures"][k])
-    OUT.write_text(json.dumps(out, indent=1) + "\n")
+    z = lambda v: (v - np.median(v)) / np.std(v)      # noqa: E731
+    full = np.array([len(r["landings"]) == LANDINGS and r["turns"] == 1 for r in rows])
+    row = rows[int(np.argmin(np.where(full, np.hypot(z(col("step_width")), z(col("spread"))), np.inf)))]
+    out["typical_runner"] = {k: round(row[k], 4) for k in ("step_width", "spread")} | {"landings": row["landings"]}
+    print("typical runner", {k: v for k, v in out["typical_runner"].items() if k != "landings"},
+          "middle spread", round(float(np.median(col("spread"))), 4))
+    text = json.dumps(out, indent=1)
+    OUT.write_text(re.sub(r'\[\s+("(?:left|right)"),\s+(-?[\d.e-]+)\s+\]', r"[\1, \2]", text) + "\n")
     print("wrote", OUT)
     return 0
 

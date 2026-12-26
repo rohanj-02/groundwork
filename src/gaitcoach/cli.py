@@ -11,6 +11,7 @@ from pathlib import Path
 from . import limits
 from .extras import reference
 from .feedback import DEFAULT_HEIGHT_CM, LEVEL_TEXT, pct_short
+from .verdict import load_rule
 
 _CITE_SHORT = re.compile(r"^([A-Z][A-Za-z'-]+)[^.]*?\.\s.*?(\d{4})")
 
@@ -28,7 +29,6 @@ def _advice(f: dict) -> dict:
     if f.get("advice"):
         return f["advice"]
     from .feedback import advice
-    from .verdict import load_rule
     return advice(f, load_rule("overstride"))
 
 
@@ -48,15 +48,23 @@ def _item_lines(items: list[dict]) -> list[str]:
     return out
 
 
+REAR_SUMMARY = "Overstriding can only be checked from the side. From behind, the app checks for narrow steps and a low step rate."
+
+
+def _check_lines(checks: list[dict]) -> list[str]:
+    out = []
+    for c in checks:
+        out += [f"## {c['label']}: {c['answer']}", "", " ".join(c[k] for k in ("text", "why", "try") if c[k]), ""]
+    return out
+
+
 def _rear_md(f: dict) -> str:
-    """A clip filmed from behind: measurements, and no verdict."""
-    offs = f["rear"]["offset"]
+    """A clip filmed from behind: narrow steps and step rate. Overstriding needs a side view."""
     return "\n".join([f"# Running form report: {f['video']}", "", "**Filmed from behind**", "",
-                      "Overstriding can only be checked from the side, so this report shows your measurements with no verdict.",
-                      "", "## What was measured", ""] + _item_lines(f["rear"]["items"])
-                     + ["", "Heel from the middle of the hips, in leg lengths (negative means past the middle): "
-                        f"left {offs['left']:.2f}, right {offs['right']:.2f}. If the camera isn't straight behind you, both feet "
-                        "shift the same way.", "", f"Reference runners: {reference()['source']}", ""])
+                      REAR_SUMMARY, ""] + _check_lines(f["rear"]["checks"])
+                     + ["## What was measured", ""] + _item_lines(f["rear"]["items"])
+                     + ["", "## Sources", ""] + [f"- {c}" for c in load_rule("steps")["citations"].values()]
+                     + [f"- Reference runners: {reference()['source']}", ""])
 
 
 def report_md(f: dict) -> str:
@@ -99,7 +107,7 @@ def report_md(f: dict) -> str:
                      f"| {e['reading']} | tier {e['evidence_tier']} |")
     cad = next((e for e in adv["evidence"] if e["role"] == "context"), None)
     if cad:
-        lines += ["", f"**Step rate (context, not a fault):** {cad['text']} {cad.get('note', '')}".rstrip()]
+        lines += ["", f"**Step rate among reference runners:** {cad['text']} {cad.get('note', '')}".rstrip()]
     sp = f["speed"]
     st = (f.get("summary") or {}).get("stride")
     if st:
@@ -113,6 +121,7 @@ def report_md(f: dict) -> str:
                       f"stride{assumed}."]
     lines += ["", f"Speed {sp['ll_per_s']:.1f} leg lengths per second ({sp['source']}); the comparison is made per "
                   "leg length so that runners of different heights can be compared.", ""]
+    lines += _check_lines(f.get("checks", []))
     if f.get("extras"):
         lines += ["## More about your run", "", "For information only, not used in the verdict.", ""] + _item_lines(f["extras"]) + [""]
     # 3. interpretation
@@ -138,7 +147,7 @@ def report_md(f: dict) -> str:
             continue                                              # said more concretely just above
         lines.append(f"- Note: {n}")
     lines += [f"- Limit: {x}" for x in conf["limits"]]
-    lines += ["", "## Sources and evidence", ""] + [f"- {c}" for c in cites.values()]
+    lines += ["", "## Sources and evidence", ""] + [f"- {c}" for c in dict.fromkeys([*cites.values(), *load_rule("steps")["citations"].values()])]
     notes = f["rule"].get("signs", {})
     if notes:
         lines += [""]

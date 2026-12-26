@@ -1,7 +1,6 @@
-"""Rear-view analysis on a treadmill: step rate, step width and where each foot lands.
+"""Rear-view analysis on a treadmill: step rate and step width, with the two checks in checks.py.
 
-Information only, with no verdict: there is no agreed cut-off for step width, and hip drop is left out
-because the tracker's hip points do not follow the pelvis closely enough from behind.
+Hip drop is left out because the tracker's hip points do not follow the pelvis closely enough from behind.
 
 Steps are found from the hips, which are lowest in the middle of each stance; the foot on the belt is
 the one whose heel is lower. Left and right come from which hip is on which side of the picture, so
@@ -9,7 +8,7 @@ label swaps by the pose model do not matter. In a mirrored video left and right 
 
 Step width is the sideways distance between one foot and the line of the feet before and after it, in
 leg lengths; negative means the feet cross past each other. It compares feet with feet, so a camera
-that is not straight behind the runner does not change it, unlike each foot's distance from the hips.
+that is not straight behind the runner does not change it.
 """
 from __future__ import annotations
 
@@ -18,7 +17,8 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.signal import find_peaks
 
-from .extras import to_cm, typical
+from .checks import heel_width, narrow_steps_check, step_rate_check
+from .extras import reference, to_cm, typical
 from .pose import PoseSeq
 from .quality import CADENCE_RANGE, MIN_FPS, MIN_LEG_PX, MIN_STEPS, MIN_TRACKED, tracked_fraction
 
@@ -28,7 +28,7 @@ MIN_ALTERNATING = 0.9
 # (healthy RIC runners seen from behind, sd 0.013); the median is 0.90 and depends more on the runner.
 LEG_SEEN_FROM_BEHIND = 0.957
 # Step width read from video was 0.017 and 0.021 leg lengths below the average of two raters on the two labelled clips
-# (tests/golden/form_labels.json), so anything inside this is "almost the same line".
+# (tests/golden/form_labels.json).
 WIDTH_ERROR = 0.03
 
 
@@ -37,7 +37,7 @@ class RearStep:
     side: str          # "left" or "right" leg as seen in the picture
     frame: int         # middle of stance
     heel_x: float      # heel in the picture, leg lengths
-    offset: float      # heel from the middle of the hips, leg lengths; + = on its own side
+    gap: float = float("nan")      # heel from the line of the other foot (the steps before and after), leg lengths; + = on its own side
 
 
 @dataclass
@@ -47,7 +47,6 @@ class RearAnalysis:
     cadence_spm: float = float("nan")
     step_width: float = float("nan")
     step_width_middle_half: tuple[float, float] = (float("nan"), float("nan"))
-    offset: dict[str, float] = field(default_factory=dict)      # median per leg
     steps: list[RearStep] = field(default_factory=list)
 
 
@@ -88,22 +87,28 @@ def analyze_rear(pose: PoseSeq) -> RearAnalysis:
         if m < 1 or m + 1 >= pose.n_frames:
             continue
         at = lambda q, j: np.median(q[j][m - 1:m + 2], axis=0)       # noqa: E731
-        name, stance, sign = ("left", left, -1) if at(left, "heel")[1] > at(right, "heel")[1] else ("right", right, 1)
-        x = at(stance, "heel")[0]
-        middle = (at(left, "hip")[0] + at(right, "hip")[0]) / 2
-        res.steps.append(RearStep(side=name, frame=int(m), heel_x=float(x / leg), offset=float(sign * (x - middle) / leg)))
+        name, stance = ("left", left) if at(left, "heel")[1] > at(right, "heel")[1] else ("right", right)
+        res.steps.append(RearStep(side=name, frame=int(m), heel_x=float(at(stance, "heel")[0] / leg)))
     if len(res.steps) < 4:
         return res
     frames = np.array([s.frame for s in res.steps])
     res.cadence_spm = float(60.0 * pose.fps / np.polyfit(np.arange(len(frames)), frames, 1)[0])
-    widths = [(1 if s.side == "right" else -1) * (s.heel_x - (p.heel_x + n.heel_x) / 2)
-              for p, s, n in zip(res.steps, res.steps[1:], res.steps[2:]) if p.side == n.side != s.side]
+    for p, s, n in zip(res.steps, res.steps[1:], res.steps[2:]):
+        if p.side == n.side != s.side:
+            s.gap = (1 if s.side == "right" else -1) * (s.heel_x - (p.heel_x + n.heel_x) / 2)
+    widths = [s.gap for s in res.steps if np.isfinite(s.gap)]
     if widths:
         q25, med, q75 = np.percentile(widths, [25, 50, 75])
         res.step_width, res.step_width_middle_half = float(med), (float(q25), float(q75))
-    res.offset = {k: float(np.median([s.offset for s in res.steps if s.side == k])) for k in ("left", "right")
-                  if any(s.side == k for s in res.steps)}
     return res
+
+
+def belt_positions(steps: list[RearStep]) -> list[float]:
+    """Where each heel lands across the belt, in leg lengths from the line midway between the middle left and middle
+    right landing; + = right. These are the positions in the picture, so drifting across the belt shows."""
+    x = np.array([s.heel_x for s in steps])
+    left = np.array([s.side == "left" for s in steps])
+    return list(x - (np.median(x[left]) + np.median(x[~left])) / 2)
 
 
 def _reasons(pose: PoseSeq, a: RearAnalysis) -> list[str]:
@@ -133,21 +138,18 @@ def _reasons(pose: PoseSeq, a: RearAnalysis) -> list[str]:
     return out
 
 
-def _width_words(w: float) -> str:
-    if w > WIDTH_ERROR:
-        return "Your feet land on either side of a middle line."
-    if w < -WIDTH_ERROR:
-        return "Your feet cross past the middle line as they land."
-    return "Your left and right feet land on almost the same line."
-
-
 def rear_report(pose: PoseSeq, height_cm: float | None = None) -> dict:
-    """{"ok", "reasons", "items", "offset", "steps"}: what the page and the report show for a clip from behind."""
+    """{"ok", "reasons", "checks", "items", "steps", "typical_steps"}: what the page and the report show for a clip from behind.
+
+    A step's "gap" is in leg lengths and its "x", the place on the belt, in heel widths. "typical_steps" are the landings
+    of one healthy reference runner (scripts/build_reference_extras.py)."""
     a = analyze_rear(pose)
     reasons = _reasons(pose, a)
-    out = {"ok": not reasons, "reasons": reasons, "items": [], "offset": {}, "steps": []}
+    out = {"ok": not reasons, "reasons": reasons, "checks": [], "items": [], "steps": [], "typical_steps": []}
     if reasons:
         return out
+    out["leg_px"] = round(a.leg_px, 1)
+    out["checks"] = [narrow_steps_check(a.step_width), step_rate_check(a.cadence_spm)]
     cm = to_cm(a.step_width, height_cm)
     lo, hi = typical("step_width")
     out["items"] = [
@@ -156,7 +158,8 @@ def rear_report(pose: PoseSeq, height_cm: float | None = None) -> dict:
         {"id": "step_width", "label": "Step width", "unit": "leg lengths", "value": round(a.step_width, 3),
          "middle_half": [round(x, 3) for x in a.step_width_middle_half], "n": len(a.steps),
          "cm": None if cm is None else round(cm, 1), "typical": [round(lo, 3), round(hi, 3)],
-         "text": _width_words(a.step_width) + " Step width is the sideways distance between them."}]
-    out["offset"] = {k: round(v, 3) for k, v in a.offset.items()}
-    out["steps"] = [{"side": s.side, "t": round(s.frame / pose.fps, 3), "offset": round(s.offset, 3)} for s in a.steps]
+         "text": "The sideways distance between the middles of your left and right heels as they land."}]
+    out["steps"] = [{"side": s.side, "t": round(s.frame / pose.fps, 3), "gap": round(s.gap, 3) if np.isfinite(s.gap) else None,
+                     "x": round(x / heel_width(), 2)} for s, x in zip(a.steps, belt_positions(a.steps))]
+    out["typical_steps"] = [{"side": side, "x": round(x / heel_width(), 2)} for side, x in reference()["typical_runner"]["landings"]]
     return out

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { FootPlacement } from "../../frontend/src/components/Info.jsx";
+import { Footprints } from "../../frontend/src/components/Info.jsx";
 import PoseViewer from "../../frontend/src/components/PoseViewer.jsx";
 import { activeContact, contactMarks, frameAt, SPEEDS, timeOfFrame } from "../../frontend/src/playback.js";
 import copy, { fill, rich } from "./copy.jsx";
@@ -38,17 +38,18 @@ function Tracking({ pose, frame, hit }) {
   );
 }
 
-/** From behind: the legs, a line down from the middle of the hips, and at each landing the heel on the belt. */
+/** From behind: the legs, and at each landing the heel on the belt with a line where the other foot lands. */
 function RearTracking({ pose, frame, hit }) {
   const at = (name) => pose.frames[frame][pose.names.indexOf(name)];
-  const lh = at("l_hip"), rh = at("r_hip"), heels = [at("l_heel"), at("r_heel")];
+  const heels = [at("l_heel"), at("r_heel")];
   const legs = ["left", "right"].map((side) => ({ side, pts: ["hip", "knee", "ankle", "heel"].map((j) => at(`${side[0]}_${j}`)) })).filter((l) => l.pts.every(Boolean));
-  const x = lh && rh && (lh[0] + rh[0]) / 2, heel = heels.every(Boolean) && heels.reduce((p, q) => (q[1] > p[1] ? q : p));
+  const heel = hit && heels.every(Boolean) && heels.reduce((p, q) => (q[1] > p[1] ? q : p));
+  const other = heel && hit.reach != null && heel[0] - (hit.side === "right" ? 1 : -1) * hit.reach * pose.leg_px;
   return (
     <svg className="tracking" viewBox={`0 0 ${pose.width} ${pose.height}`} aria-hidden="true">
       {legs.map(({ side, pts }) => <polyline key={side} points={pts.map((p) => `${p[0]},${p[1]}`).join(" ")} stroke={COLOR[side]} />)}
-      {x && heel && <line className="plumb" x1={x} x2={x} y1={(lh[1] + rh[1]) / 2} y2={Math.max(heels[0][1], heels[1][1]) + 12} />}
-      {hit && heel && <circle className="heel" cx={heel[0]} cy={heel[1]} r="9" />}
+      {other && <line className="plumb" x1={other} x2={other} y1={heel[1] - 0.45 * pose.leg_px} y2={heel[1] + 0.06 * pose.leg_px} />}
+      {heel && <circle className="heel" cx={heel[0]} cy={heel[1]} r="9" />}
     </svg>
   );
 }
@@ -108,7 +109,6 @@ export default function Stage({ ref, clip, pose, beltSpeed, rear = null, video: 
 
   const hit = activeContact(frame, marks, fps);
   const last = marks.filter((m) => m.frame <= frame).at(-1);
-  const where = last && (last.reach < 0 ? t.past : t.ownSide);
   const step = (d) => {
     const ahead = marks.filter((m) => (d > 0 ? m.frame > frame : m.frame < frame));
     const m = ahead.at(d > 0 ? 0 : -1) || marks.at(d > 0 ? 0 : -1);
@@ -132,7 +132,7 @@ export default function Stage({ ref, clip, pose, beltSpeed, rear = null, video: 
           <button type="button" className="toggle" aria-pressed={tracking} onClick={() => setTracking((on) => !on)}>{t.tracking}</button>
           {failed && <p className="empty">{t.videoError}</p>}
         </div>
-        {rear ? <div className="placement"><h3>{copy.rear.placement}</h3><FootPlacement rear={rear} current={last ? last.index : null} legend={false} /></div>
+        {rear ? <div className="placement"><h3>{copy.rear.placement}</h3><Footprints rear={rear} active={last ? last.index : null} legend={false} /><p>{copy.rear.placementLegend}</p></div>
           : <PoseViewer pose={pose} beltSpeed={beltSpeed} clock={clock} />}
       </div>
       <div className="controls">
@@ -160,7 +160,7 @@ export default function Stage({ ref, clip, pose, beltSpeed, rear = null, video: 
           <button type="button" onClick={() => step(1)}>{t.next}</button>
         </span>
         <p className="readout" aria-live={playing ? "off" : "polite"}>
-          {last && rear ? rich(t.rearLanding, { number: last.index + 1, side: t[last.side], distance: Math.abs(last.reach).toFixed(2), where })
+          {last && rear ? rich(t.rearLanding, { number: last.index + 1, side: t[last.side] })
             : last ? rich(t[last.side] ? t.landing : t.landingNoSide, { number: last.index + 1, side: t[last.side], distance: last.reach.toFixed(2) })
             : t.beforeFirst}
         </p>
@@ -169,7 +169,7 @@ export default function Stage({ ref, clip, pose, beltSpeed, rear = null, video: 
         <span style={{ "--c": COLOR.left }}>{t.keyLeft}</span>
         <span style={{ "--c": COLOR.right }}>{t.keyRight}</span>
         <span style={{ "--c": "#ffb347" }}>{rear ? t.keyHeel : t.keyDistance}</span>
-        {rear && <span style={{ "--c": "#fff" }}>{t.keyMiddle}</span>}
+        {rear && <span style={{ "--c": "#fff" }}>{t.keyOther}</span>}
         <span className="when">{fill(t.time, { seconds: (frame / fps).toFixed(2), total: (n / fps).toFixed(1) })}</span>
       </div>
     </div>
