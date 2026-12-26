@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "groundwork: overstriding check from a treadmill video",
-    "description": "Four side-view treadmill clips with the app's results: a 3D replay, each landing, how far the foot lands ahead of the hip, and the verdict.",
+    "description": "Six treadmill clips with the app's results: a 3D replay, each landing, how far the foot lands ahead of the hip, the verdict, and step width from behind.",
     "previewAlt": "App result for one clip: overstriding is possible, with a 3D replay paused at a landing",
     "noScript": "This page needs JavaScript to show the clips and results. See the project at"
   },
@@ -21,7 +21,10 @@
     "verdict": "App verdict: {verdict}",
     "names": "Clip names are the author's description of each run. The verdict comes from the app.",
     "loading": "Loading clip",
-    "loadError": "Could not load the result for this clip. Reload the page to try again."
+    "loadError": "Could not load the result for this clip. Reload the page to try again.",
+    "rear": "No verdict: step rate and step width",
+    "sideGroup": "From the side",
+    "rearGroup": "From behind"
   },
   "stage": {
     "videoLabel": "{clip}, analysed clip",
@@ -45,7 +48,12 @@
     "keyLeft": "leg the pose model labels left",
     "keyRight": "leg it labels right",
     "keyDistance": "foot ahead of hip at landing",
-    "time": "{seconds} s of {total} s"
+    "time": "{seconds} s of {total} s",
+    "rearLanding": "Landing {number}, {side} foot: heel **{distance} leg lengths** {where} the middle of the hips",
+    "ownSide": "outside",
+    "past": "past",
+    "keyHeel": "heel on the belt",
+    "keyMiddle": "middle of the hips"
   },
   "result": {
     "label": "Result",
@@ -121,11 +129,31 @@
   "notes": {
     "heading": "Notes and credits",
     "limits": "Mild cases are harder than clear ones. A tilted camera can change a close result.",
-    "clips": "The two YT clips are from [a demo of both styles](coachVideo) by running coach Fredrik Zillén, used with permission for non-commercial use. After analysis, the two personal clips were cropped and part of the background in one was blurred.",
+    "clips": "The two YT clips are from [a demo of both styles](coachVideo) by running coach Fredrik Zillén, used with permission for non-commercial use. After analysis, the two personal clips were cropped and part of the background in one was blurred. The two clips from behind were cropped, and everything around the runner was blurred.",
     "data": "Reference data comes from the [Running Injury Clinic Kinematic Dataset](clinicData) (Ferber et al. 2024) and [Fukuchi et al. 2017](fukuchiData), both CC BY 4.0."
   },
   "footer": {
     "code": "groundwork on GitHub",
     "site": "rohan-jain.com"
+  },
+  "extras": {
+    "heading": "More about this run",
+    "note": "For information only, not used in the verdict."
+  },
+  "rear": {
+    "kicker": "Filmed from behind",
+    "heading": "Step rate and step width",
+    "summary": "Overstriding can only be checked from the side, so the app shows measurements here with no verdict.",
+    "placement": "Where each foot lands",
+    "photos": "Landing photos",
+    "photosLegend": "White is a vertical line through the middle of the hips, and amber marks the heel on the belt.",
+    "photoAlt": "The {side} foot on the belt at {seconds} seconds, from behind",
+    "photoCaption": "{seconds} s, {side}",
+    "how": "How it works from behind",
+    "find": "The hips are lowest in the middle of each step, so that's where the app looks. The foot on the belt is the one with the lower heel.",
+    "width": "Step width is the sideways distance between one foot and the line through the feet before and after it. Because it only compares the feet to each other, a camera that isn't straight behind the runner doesn't change it.",
+    "range": "The typical range comes from running the same code on the 327 healthy runners.",
+    "mirrored": "This video is mirrored, so left and right are swapped.",
+    "placementLegend": "Each mark in the plot is one landing, in leg lengths from the middle of the hips. Circles are the left foot and squares are the right. If the camera isn't straight behind the runner, both feet shift the same way."
   }
 }

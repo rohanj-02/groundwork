@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { InfoItems } from "../../frontend/src/components/Info.jsx";
 import { Cues, Verdict } from "../../frontend/src/components/Report.jsx";
 import { fmt, LEVEL, ord } from "../../frontend/src/report.js";
 import HowItWorks from "./HowItWorks.jsx";
@@ -27,15 +28,23 @@ async function load(clip) {
 /** Each clip is a plain link to its own address, so it works with a keyboard, can be shared, and Back returns to it. */
 function Picker({ current }) {
   const t = copy.picker;
-  return (
-    <nav className="picker" aria-label={t.groupLabel}>
-      {clips.map((c) => (
+  const group = (label, list) => (
+    <div className="picker" role="group" aria-label={label}>
+      {list.map((c) => (
         <a key={c.slug} href={`#${c.slug}`} aria-current={c === current ? "true" : undefined}>
           <span className="clip-name">{c.name}</span>
           <span className="clip-speed">{fill(t.speed, { mph: mph(c.speed_ms) })}</span>
-          <span className="clip-verdict">{rich(t.verdict, { verdict: <VerdictWord level={c.level} /> })}</span>
+          <span className="clip-verdict">{c.view === "rear" ? t.rear : rich(t.verdict, { verdict: <VerdictWord level={c.level} /> })}</span>
         </a>
       ))}
+    </div>
+  );
+  return (
+    <nav aria-label={t.groupLabel}>
+      <p className="group-name">{t.sideGroup}</p>
+      {group(t.sideGroup, clips.filter((c) => c.view !== "rear"))}
+      <p className="group-name">{t.rearGroup}</p>
+      {group(t.rearGroup, clips.filter((c) => c.view === "rear"))}
     </nav>
   );
 }
@@ -82,6 +91,47 @@ function Photos({ clip, f, onPick }) {
   );
 }
 
+/** A clip from behind: measurements, photos and how they are made. There is no verdict and no 3D replay. */
+function Rear({ clip, f, pose, stage, picked }) {
+  const t = copy.rear, rear = f.rear;
+  return (
+    <div>
+      <Stage ref={stage} clip={clip} pose={pose} rear={rear} video={file(clip, "video.mp4")} poster={file(clip, "poster.jpg")} still={0} reveal={picked} />
+      <section className="result-rear" aria-label={copy.result.label}>
+        <div className="verdict tone-unknown">
+          <div className="kicker">{t.kicker}</div>
+          <h2>{t.heading}</h2>
+          <p className="summary">{t.summary}</p>
+        </div>
+        <InfoItems items={rear.items} />
+      </section>
+      <section className="section">
+        <h3>{t.photos}</h3>
+        <div className="film">
+          {rear.frames.map((k) => {
+            const v = { seconds: k.t.toFixed(2), side: copy.stage[k.side] };
+            const index = rear.steps.findIndex((s) => s.t === k.t);
+            return (
+              <button type="button" key={k.file} onClick={() => stage.current.showLanding(index)} aria-label={fill(copy.photos.select, { number: index + 1 })}>
+                <img src={file(clip, k.file)} loading="lazy" alt={fill(t.photoAlt, v)} />
+                <span className="cap"><span>{fill(t.photoCaption, v)}</span></span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="legend">{t.photosLegend} {t.mirrored}</p>
+      </section>
+      <section className="section how-rear">
+        <h3>{t.how}</h3>
+        <p className="prose">{t.find}</p>
+        <p className="prose">{t.width}</p>
+        <p className="prose">{t.range}</p>
+        <p className="prose">{t.placementLegend}</p>
+      </section>
+    </div>
+  );
+}
+
 export default function App() {
   const [clip, setClip] = useState(fromHash);
   const [data, setData] = useState(null);           // { slug, findings, pose } or { slug, error }
@@ -121,7 +171,8 @@ export default function App() {
 
         {ready && ready.error && <p className="load-error" role="alert">{copy.picker.loadError}</p>}
         {!ready && <div className="stage loading" role="status">{copy.picker.loading}</div>}
-        {f && (
+        {f && f.rear && <Rear key={clip.slug} clip={clip} f={f} pose={ready.pose} stage={stage} picked={picked} />}
+        {f && !f.rear && (
           <div key={clip.slug}>
             <Stage ref={stage} clip={clip} pose={ready.pose} beltSpeed={f.speed.ll_per_s} video={file(clip, "video.mp4")}
               poster={file(clip, "poster.jpg")} still={f.key_frames[0].step} reveal={picked} />
@@ -134,6 +185,11 @@ export default function App() {
               <h3>{copy.next.heading}</h3>
               <Cues f={f} />
               <p className="legend">{rich(copy.next.legend, { tierB: f.rule.tiers.B, tierC: f.rule.tiers.C })}</p>
+            </section>
+            <section className="section">
+              <h3>{copy.extras.heading}</h3>
+              <p className="legend lead">{copy.extras.note}</p>
+              <InfoItems items={f.extras} />
             </section>
             <HowItWorks f={f} pose={ready.pose} photo={(name) => file(clip, name)} />
           </div>

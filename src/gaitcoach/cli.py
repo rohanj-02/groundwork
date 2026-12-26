@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from . import limits
+from .extras import reference
 from .feedback import DEFAULT_HEIGHT_CM, LEVEL_TEXT, pct_short
 
 _CITE_SHORT = re.compile(r"^([A-Z][A-Za-z'-]+)[^.]*?\.\s.*?(\d{4})")
@@ -37,9 +38,33 @@ def _n(x: float, nd: int) -> str:
     return s.lstrip("-") if float(s) == 0 else s
 
 
+def _item_lines(items: list[dict]) -> list[str]:
+    out = []
+    for e in items:
+        nd = {"leg lengths": 2, "degrees": 0}.get(e["unit"], 0)
+        value = f"{_n(e['value'], nd)} {e['unit']}" + (f" (about {_n(e['cm'], 0)} cm)" if e.get("cm") is not None else "")
+        typical = (f" Healthy treadmill runners: {e['typical'][0]:.2f} to {e['typical'][1]:.2f}." if e.get("typical") else "")
+        out.append(f"- **{e['label']}:** {value}.{typical} {e['text']}")
+    return out
+
+
+def _rear_md(f: dict) -> str:
+    """A clip filmed from behind: measurements, and no verdict."""
+    offs = f["rear"]["offset"]
+    return "\n".join([f"# Running form report: {f['video']}", "", "**Filmed from behind**", "",
+                      "Overstriding can only be checked from the side, so this report shows your measurements with no verdict.",
+                      "", "## What was measured", ""] + _item_lines(f["rear"]["items"])
+                     + ["", "Heel from the middle of the hips, in leg lengths (negative means past the middle): "
+                        f"left {offs['left']:.2f}, right {offs['right']:.2f}. If the camera isn't straight behind you, both feet "
+                        "shift the same way.", "", f"Reference runners: {reference()['source']}", ""])
+
+
 def report_md(f: dict) -> str:
     """The report a runner reads: verdict, then observation, evidence, interpretation, recommendation and
     confidence, then sources. Refused clips get the reasons and re-filming steps only."""
+    rear = f.get("rear") or {}
+    if rear.get("ok"):
+        return _rear_md(f)
     v, adv, cites = f["verdict"], _advice(f), f["rule"]["citations"]
     level = v["level"]
     lines = [f"# Running form report: {f['video']}", "", f"**{LEVEL_TEXT[level]}**", ""]
@@ -49,7 +74,7 @@ def report_md(f: dict) -> str:
     lines += [summary, ""]
     if level == "inconclusive":
         if f["quality"]["reasons"]:
-            lines += ["## Why this clip could not be judged", ""] + [f"- {r}" for r in f["quality"]["reasons"]] + [""]
+            lines += ["## Why this clip could not be judged", ""] + [f"- {r}" for r in f["quality"]["reasons"] + rear.get("reasons", [])] + [""]
         steps = [r["text"] for r in adv.get("recommendation", [])]
         for c in f["feedback"]["cues"]:                               # whatever wording source chose the cues
             if c["text"] not in steps:
@@ -88,6 +113,8 @@ def report_md(f: dict) -> str:
                       f"stride{assumed}."]
     lines += ["", f"Speed {sp['ll_per_s']:.1f} leg lengths per second ({sp['source']}); the comparison is made per "
                   "leg length so that runners of different heights can be compared.", ""]
+    if f.get("extras"):
+        lines += ["## More about your run", "", "For information only, not used in the verdict.", ""] + _item_lines(f["extras"]) + [""]
     # 3. interpretation
     lines += ["## What it might mean", "", adv["interpretation"], ""]
     # 4. recommendation

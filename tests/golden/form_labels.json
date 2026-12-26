@@ -1,0 +1,167 @@
+{
+ "how": "Frame-by-frame labels by two raters who saw neither each other's labels nor the app's output: Gemini (Neon, high effort) and Claude Opus 5.6 (extra effort). Rear clips: 'steps' holds the steps both marked on the same foot within 2 frames of each other. Side clips: the raters chose different landings, so only their averages are compared. Single values are the mean of the two raters. Lengths are in leg lengths, frames count from 0, and left and right are as seen in the picture.",
+ "clips": {
+  "rear_high": {
+   "steps": [
+    {"mid": 11.0, "side": "left"},
+    {"mid": 32.0, "side": "left"},
+    {"mid": 43.0, "side": "right"},
+    {"mid": 54.0, "side": "left"},
+    {"mid": 65.0, "side": "right"},
+    {"mid": 97.0, "side": "left"},
+    {"mid": 108.0, "side": "right"},
+    {"mid": 118.0, "side": "left"},
+    {"mid": 129.0, "side": "right"},
+    {"mid": 140.0, "side": "left"},
+    {"mid": 151.0, "side": "right"},
+    {"mid": 161.0, "side": "left"},
+    {"mid": 172.0, "side": "right"},
+    {"mid": 183.0, "side": "left"},
+    {"mid": 194.0, "side": "right"},
+    {"mid": 204.0, "side": "left"},
+    {"mid": 215.0, "side": "right"}
+   ],
+   "steps_by_rater": {
+    "gemini": [
+     [10, "left"],
+     [20, "right"],
+     [31, "left"],
+     [42, "right"],
+     [53, "left"],
+     [64, "right"],
+     [74, "left"],
+     [85, "right"],
+     [96, "left"],
+     [107, "right"],
+     [117, "left"],
+     [128, "right"],
+     [139, "left"],
+     [150, "right"],
+     [160, "left"],
+     [171, "right"],
+     [182, "left"],
+     [193, "right"],
+     [203, "left"],
+     [214, "right"]
+    ],
+    "opus": [
+     [12, "left"],
+     [23, "right"],
+     [33, "left"],
+     [44, "right"],
+     [55, "left"],
+     [66, "right"],
+     [77, "left"],
+     [88, "right"],
+     [98, "left"],
+     [109, "right"],
+     [119, "left"],
+     [130, "right"],
+     [141, "left"],
+     [152, "right"],
+     [162, "left"],
+     [173, "right"],
+     [184, "left"],
+     [195, "right"],
+     [205, "left"],
+     [216, "right"]
+    ]
+   },
+   "step_width": 0.019,
+   "step_width_by_rater": {"gemini": 0.016, "opus": 0.021},
+   "hip_drop": "both raters: cannot be judged"
+  },
+  "rear_low": {
+   "steps": [
+    {"mid": 18.0, "side": "right"},
+    {"mid": 30.0, "side": "left"},
+    {"mid": 41.5, "side": "right"},
+    {"mid": 53.0, "side": "left"},
+    {"mid": 64.5, "side": "right"},
+    {"mid": 76.0, "side": "left"},
+    {"mid": 88.0, "side": "right"},
+    {"mid": 99.0, "side": "left"},
+    {"mid": 111.0, "side": "right"},
+    {"mid": 134.0, "side": "right"},
+    {"mid": 146.0, "side": "left"},
+    {"mid": 169.0, "side": "left"},
+    {"mid": 181.0, "side": "right"},
+    {"mid": 192.0, "side": "left"},
+    {"mid": 203.5, "side": "right"},
+    {"mid": 215.0, "side": "left"},
+    {"mid": 227.0, "side": "right"}
+   ],
+   "steps_by_rater": {
+    "gemini": [
+     [17, "right"],
+     [29, "left"],
+     [41, "right"],
+     [52, "left"],
+     [64, "right"],
+     [75, "left"],
+     [87, "right"],
+     [98, "left"],
+     [110, "right"],
+     [121, "left"],
+     [133, "right"],
+     [145, "left"],
+     [156, "right"],
+     [168, "left"],
+     [180, "right"],
+     [191, "left"],
+     [203, "right"],
+     [214, "left"],
+     [226, "right"],
+     [237, "left"]
+    ],
+    "opus": [
+     [7, "left"],
+     [19, "right"],
+     [31, "left"],
+     [42, "right"],
+     [54, "left"],
+     [65, "right"],
+     [77, "left"],
+     [89, "right"],
+     [100, "left"],
+     [112, "right"],
+     [124, "left"],
+     [135, "right"],
+     [147, "left"],
+     [159, "right"],
+     [170, "left"],
+     [182, "right"],
+     [193, "left"],
+     [204, "right"],
+     [216, "left"],
+     [228, "right"]
+    ]
+   },
+   "step_width": 0.036,
+   "step_width_by_rater": {"gemini": 0.039, "opus": 0.033},
+   "hip_drop": "both raters: cannot be judged"
+  },
+  "side_high": {
+   "contacts_by_rater": {
+    "gemini": [3, 38, 61, 95, 129, 163, 198, 221, 256, 279],
+    "opus": [16, 51, 74, 108, 131, 166, 189, 223, 246, 280]
+   },
+   "mid_stance_opus": [20, 55, 78, 112, 135, 170, 193, 227, 250, 284],
+   "bounce": 0.135,
+   "bounce_by_rater": {"gemini": 0.14, "opus": 0.13},
+   "lean_deg": 3.2,
+   "lean_by_rater": {"gemini": 2.0, "opus": 4.4}
+  },
+  "side_low": {
+   "contacts_by_rater": {
+    "gemini": [1, 26, 50, 86, 111, 148, 172, 208, 233, 257],
+    "opus": [16, 52, 76, 113, 137, 173, 197, 234, 246, 259]
+   },
+   "mid_stance_opus": [21, 57, 81, 118, 142, 178, 202, 239, 251, 264],
+   "bounce": 0.117,
+   "bounce_by_rater": {"gemini": 0.116, "opus": 0.119},
+   "lean_deg": 2.7,
+   "lean_by_rater": {"gemini": 2.6, "opus": 2.8}
+  }
+ }
+}

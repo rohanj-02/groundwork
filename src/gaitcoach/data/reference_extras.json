@@ -1,0 +1,32 @@
+{
+ "source": "Ferber R, Brett A, Fukuchi RK, Hettinga B, Osis ST. A biomechanical dataset of 1,798 healthy and injured subjects during treadmill walking and running. Sci Data 2024;11:1232. doi:10.1038/s41597-024-04011-7. Data: Running Injury Clinic Kinematic Dataset, Figshare+ doi:10.25452/figshare.plus.24255795, CC BY 4.0.",
+ "population": "327 healthy runners (186 women) on a treadmill at their self-selected speed, 2.2-3.3 m/s (5th-95th percentile); one session per runner",
+ "method": "Measured by gaitcoach.extras and gaitcoach.rear on the runners' joint centres at 33 frames per second; one median per runner, in leg lengths (thigh + shank).",
+ "n": 327,
+ "measures": {
+  "bounce": {
+   "n": 327,
+   "percentiles": {
+    "5": 0.0799,
+    "10": 0.0861,
+    "25": 0.0958,
+    "50": 0.1054,
+    "75": 0.1158,
+    "90": 0.1258,
+    "95": 0.1314
+   }
+  },
+  "step_width": {
+   "n": 327,
+   "percentiles": {
+    "5": 0.0196,
+    "10": 0.0338,
+    "25": 0.059,
+    "50": 0.0878,
+    "75": 0.1134,
+    "90": 0.1441,
+    "95": 0.1703
+   }
+  }
+ }
+}

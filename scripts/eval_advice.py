@@ -86,7 +86,9 @@ def findings_for(name: str) -> dict:
             clip, kw, _, _ = REAL[name]
             pose = PoseSeq.load(POSE_DIR / f"{clip}.npz")
             pose.source = f"{clip}.mov"
-        return build_findings(pose, **kw)[0]
+        f = build_findings(pose, **kw)[0]
+        f.pop("rear", None)      # the rubric is about the overstriding check, which refuses a clip from behind
+        return f
 
 
 def available_scenarios() -> list[str]:

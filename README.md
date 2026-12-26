@@ -25,6 +25,8 @@ Given a side-view clip, groundwork outputs a report with a verdict, landing phot
 
 - Landings are found from whichever foot is furthest forward, so left/right swaps from the pose tracker do not break landing detection.
 - Measurements are scaled to leg length and compared with motion-capture data adjusted for running speed, so tall and short runners compare fairly.
+- Side-view reports also show how much the runner bounces and how far they lean forward, for information.
+- A clip filmed from behind gives step rate, step width, and a plot of where each foot lands. There is no verdict from this view.
 - A quality check runs first: wrong camera angle, too few landings, or poor tracking produces a refusal and steps to re-film.
 - Each sentence of the feedback opens to show the measurement behind it. An optional language model can reword the text, and a checker rejects wording that does not match the numbers.
 
@@ -53,6 +55,8 @@ Built with Python, MediaPipe, NumPy, and SciPy, with a React and three.js fronte
 ## How well it works
 
 Landing timing matches force-plate data on average: in an independent dataset, the foot touches down about 30 ms after reaching its furthest forward point, which is the delay the app uses. On a running coach's [demo of both styles](https://www.youtube.com/watch?v=xWbk3wIn-OU) with the same runner at the same pace, groundwork returns *not detected* where the coach shows no overstriding and *likely* where the coach says they overstride.
+
+On two clips from behind, the app was compared against frame-by-frame labels made by two AI models. It found every labelled step within two frames and on the correct foot.
 
 Mild cases are harder than clear ones, and a tilted camera can change a close result.
 
@@ -84,8 +88,7 @@ The [usage guide](docs/usage.md) covers the command line and the optional langua
 
 Planned, not built yet:
 
-- A rear camera view, starting with feet crossing over. Hip drop needs better hip tracking first.
-- Bounce and forward lean from the same side-view clip, as extra information.
+- More from behind: hip drop and knee position, once hip tracking is good enough.
 - Horizon correction for a tilted camera, which can currently change a close verdict.
 - Testing the verdict on runners a coach has already judged, and using those clips to try a direct foot-against-hip check that does not depend on how other people run.
 

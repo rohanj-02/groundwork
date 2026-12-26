@@ -72,3 +72,16 @@ export function citeShort(f, keys) {
     return m ? `${m[1]} ${m[2]}` : k;
   }).join(", ");
 }
+
+/** One information-only measurement, ready for a tile. */
+export function infoTile(e) {
+  const own = fmt(e.value, e.unit);
+  const typical = e.typical ? `healthy treadmill runners ${fmt(e.typical[0], e.unit)} to ${fmt(e.typical[1], e.unit)}` : "";
+  if (e.cm == null) return { label: e.label, value: own, unit: e.unit, sub: typical };
+  return { label: e.label, value: fmt(e.cm, "cm"), unit: "cm", sub: [`${own} ${e.unit}`, typical].filter(Boolean).join("; ") };
+}
+
+/** Where each foot landed from behind: x in leg lengths from the middle of the hips, + = right in the picture. */
+export function placements(rear) {
+  return rear.steps.map((s) => ({ side: s.side, t: s.t, x: s.side === "left" ? -s.offset : s.offset }));
+}
