@@ -3,6 +3,8 @@ name = "gaitcoach"
 version = "0.1.0"
 description = "Running-form analysis from treadmill video: pose -> gait events -> cited rules -> grounded feedback"
 requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = [
     "mediapipe>=1.2",
     "opencv-python>=4.9",
