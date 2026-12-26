@@ -212,7 +212,6 @@ def main(jobs: Path) -> None:
                 raise SystemExit(f"{clip['slug']}: {bad!r} is still in the exported data")
         index.append({"slug": clip["slug"], "name": clip["name"], "level": findings["verdict"]["level"],
                       "speed_ms": findings["speed"]["speed_ms"]})
-    save_photo(ROOT / "docs" / "media" / "report_7.5mph.jpg", OUT.parent / "preview.jpg", 1400)
     INDEX.write_text("[\n" + ",\n".join(" " + json.dumps(c) for c in index) + "\n]\n")
     total = sum(p.stat().st_size for p in OUT.rglob("*") if p.is_file())
     print(f"{total / 1e6:.1f} MB of clips in {OUT.relative_to(ROOT)}")
