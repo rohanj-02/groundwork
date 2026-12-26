@@ -127,14 +127,18 @@ def test_a_clip_from_behind_gets_both_checks():
     assert [c["result"] for c in f["rear"]["checks"]] == ["no", "ok"]
 
 
-@pytest.mark.parametrize("cadence, offered", [(150, True), (168, True), (187, False)])
-def test_quicker_steps_are_never_suggested_above_the_goal(cadence, offered):
-    """Overstriding at a high step rate gets the other cues, not advice to go to 200 steps per minute."""
+@pytest.mark.parametrize("cadence", [140, 150, 155, 159, 160, 162, 165, 168, 170, 172, 187, 205])
+def test_an_overstrider_is_only_told_to_step_quicker_when_the_step_rate_is_low(cadence):
+    """The advice and the step rate check agree: no target above the goal, and none for a rate already in it."""
     from synth import make_runner
 
     from gaitcoach.pipeline import build_findings
     f, _ = build_findings(make_runner(gait="treadmill", reach_ic=0.42, cadence=float(cadence))[0], 3.33)      # no height, as on the coach clip
     assert f["verdict"]["level"] in ("possible", "likely")
-    ids = [r["id"] for r in f["advice"]["recommendation"]]
-    assert ("cadence_up" in ids) == offered and "land_under" in ids
-    assert ("cadence_up" in [c["id"] for c in f["feedback"]["cues"]]) == offered
+    check = f["checks"][0]
+    rec = {r["id"]: r for r in f["advice"]["recommendation"]}
+    assert ("cadence_up" in rec) == (check["result"] == "low") == (cadence < 160)
+    assert ("cadence_up" in [c["id"] for c in f["feedback"]["cues"]]) == (cadence < 160) and "land_under" in rec
+    if cadence < 160:
+        t = rec["cadence_up"]["target"]
+        assert [t["low_spm"], t["high_spm"]] == check["target"] and t["high_spm"] <= 170

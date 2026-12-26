@@ -10,9 +10,7 @@ clips when data/cache is present. For each, the template report is generated and
   consistent    template passes the validator; cues fit the verdict; step rate never called a fault;
                 a "possible" names which sign stands out and which does not; "not detected" states its scope
   grounded      every number in the report (outside Sources) is a value in the findings
-  targets       the step-rate cue target is measured cadence +5% to +10% (within the goal of rules/steps.yaml when
-                the step rate is low), and is withheld when step rate
-                is already above most reference runners at every plausible speed
+  targets       the step-rate cue is given only when the step rate is low, with the target of rules/steps.yaml
   confidence    a confidence statement is present and agrees with the inputs (speed source, fps, landings)
   banned        no diagnostic, outcome, health, certainty or clean-bill wording in runner-facing text
   refused       refused clips give only the reasons and re-filming steps
@@ -51,18 +49,20 @@ T = "treadmill"
 
 # name -> (runner kwargs, build_findings kwargs, allowed verdicts, description)
 SCENARIOS = {
-    "overstrider_entered": (dict(gait=T, reach_ic=0.45), ENTERED, {"likely"},
+    "overstrider_entered": (dict(gait=T, reach_ic=0.45, cadence=150.0), ENTERED, {"likely"},
                             "clear overstrider, speed and height entered, 60 fps"),
-    "borderline": (dict(gait=T, reach_ic=0.33, tibia_offset_deg=4.0), ENTERED, {"possible"},
+    "borderline": (dict(gait=T, reach_ic=0.33, tibia_offset_deg=4.0, cadence=150.0), ENTERED, {"possible"},
                    "both signs a little high"),
     "normal": (dict(gait=T, reach_ic=0.25, tibia_offset_deg=4.0), ENTERED, {"not_detected"},
                "typical landing"),
-    "video_speed": (dict(gait=T, reach_ic=0.45, fps=30.0), {}, {"possible"},
+    "video_speed": (dict(gait=T, reach_ic=0.45, fps=30.0, cadence=150.0), {}, {"possible"},
                     "clear overstrider, speed estimated from video, 30 fps"),
     "front_view": (dict(view="front"), {}, {"inconclusive"}, "filmed from the front"),
     "low_fps": (dict(gait=T, fps=20.0), {}, {"inconclusive"}, "20 frames per second"),
     "very_low_cadence": (dict(gait=T, reach_ic=0.42, cadence=140.0), ENTERED, {"likely", "possible"},
                          "overstrider at 140 steps per minute"),
+    "step_rate_in_the_goal": (dict(gait=T, reach_ic=0.42, cadence=165.0), ENTERED, {"likely", "possible"},
+                              "overstrider at 165 steps per minute"),
     "very_high_cadence": (dict(gait=T, reach_ic=0.42, cadence=205.0), ENTERED, {"likely", "possible"},
                           "overstrider at 205 steps per minute"),
     "short_clip": (dict(gait=T, seconds=2.5), {}, {"inconclusive"}, "2.5 second clip"),
@@ -211,17 +211,16 @@ def check_targets(f, md, rule):
         return []
     errs = []
     rec = next((r for r in a["recommendation"] if r["id"] == "cadence_up"), None)
-    cad = next((e for e in a["evidence"] if e["id"] == "cadence"), None)
     c = f["summary"]["cadence_spm"]
-    withheld = cad and (round(c) > 170 or (cad["placeable"] and cad["percentile_range"][0] >= 90))
-    if withheld:
+    target = step_rate_target(c)
+    if target is None:
         if rec or "cadence_up" in [x["id"] for x in f["feedback"]["cues"]]:
-            errs.append("step-rate cue offered although step rate is already above most reference runners")
+            errs.append("step-rate cue offered although the step rate is not low")
         return errs
     if not rec:
         return ["step-rate cue missing"]
     t = rec.get("target") or {}
-    lo, hi = step_rate_target(c) or (round(c * 1.05), round(c * 1.10))
+    lo, hi = target
     if (t.get("low_spm"), t.get("high_spm"), t.get("measured_spm")) != (lo, hi, round(c)):
         errs.append(f"target {t} != {lo}-{hi} from {round(c)}")
     if f"{lo} to {hi} steps per minute" not in md or f"up from {round(c)}" not in md:
