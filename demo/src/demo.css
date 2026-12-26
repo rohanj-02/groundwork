@@ -58,11 +58,11 @@ a { color: var(--lane); text-underline-offset: 2px; }
 .key .when { margin-left: auto; }
 .key .when::before { display: none; }
 
-/* a clip from behind: the plot of landings takes the place of the 3D replay */
-.placement { --muted: #9aa3a9; --ink: #e7ebe9; --left: #4cc4ba; --right: #a892f5; display: flex; flex-direction: column; justify-content: center; padding: 14px 24px; min-width: 0; }
+/* a clip from behind: the footprints take the place of the 3D replay */
+.placement { --surface: #1d2125; --muted: #9aa3a9; --ink: #e7ebe9; --left: #4cc4ba; --right: #a892f5; display: flex; flex-direction: column; justify-content: center; padding: 14px 24px; min-width: 0; }
 .placement h3 { font: 600 15px/1.2 var(--sans); margin: 0 0 10px; }
 .placement svg { max-width: none; max-height: calc(var(--h) - 70px); }
-.placement svg text { fill: #9aa3a9; font: 12px var(--sans); }
+.placement svg text { fill: #c4cbcf; }
 .result-rear { margin-bottom: 36px; }
 .result-rear .verdict { margin-bottom: 22px; }
 .group-name { margin: 14px 0 6px; font-size: 13px; color: var(--muted); }
@@ -149,7 +149,6 @@ a { color: var(--lane); text-underline-offset: 2px; }
   .views .clip { width: min(100%, 290px * var(--ratio)); height: auto; aspect-ratio: var(--ratio); margin: 0 auto; border: 0; }
   .views .replay { height: 230px; border-top: 1px solid #2c3237; }
   .placement { border-top: 1px solid #2c3237; padding: 14px 12px; }
-  .placement svg text { font-size: 14px; }
   .stage > .controls { gap: 8px 12px; }
   .timeline { order: -1; flex-basis: 100%; }
   .stage > .controls button, .landing-row button { min-height: 40px; }

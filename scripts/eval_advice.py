@@ -10,7 +10,8 @@ clips when data/cache is present. For each, the template report is generated and
   consistent    template passes the validator; cues fit the verdict; step rate never called a fault;
                 a "possible" names which sign stands out and which does not; "not detected" states its scope
   grounded      every number in the report (outside Sources) is a value in the findings
-  targets       the step-rate cue target is measured cadence +5% to +10%, and is withheld when step rate
+  targets       the step-rate cue target is measured cadence +5% to +10% (within the goal of rules/steps.yaml when
+                the step rate is low), and is withheld when step rate
                 is already above most reference runners at every plausible speed
   confidence    a confidence statement is present and agrees with the inputs (speed source, fps, landings)
   banned        no diagnostic, outcome, health, certainty or clean-bill wording in runner-facing text
@@ -37,6 +38,7 @@ sys.path.insert(0, str(REPO / "src"))
 # committed under tests/fixtures/pose/.
 POSE_DIR = REPO / "data" / "cache" if (REPO / "data" / "cache" / "s003.npz").exists() else REPO / "tests" / "fixtures" / "pose"
 
+from gaitcoach.checks import step_rate_target  # noqa: E402
 from gaitcoach import feedback as fb  # noqa: E402
 from gaitcoach.cli import report_md  # noqa: E402
 from gaitcoach.pipeline import build_findings  # noqa: E402
@@ -211,7 +213,7 @@ def check_targets(f, md, rule):
     rec = next((r for r in a["recommendation"] if r["id"] == "cadence_up"), None)
     cad = next((e for e in a["evidence"] if e["id"] == "cadence"), None)
     c = f["summary"]["cadence_spm"]
-    withheld = cad and cad["placeable"] and cad["percentile_range"][0] >= 90
+    withheld = cad and (round(c) > 170 or (cad["placeable"] and cad["percentile_range"][0] >= 90))
     if withheld:
         if rec or "cadence_up" in [x["id"] for x in f["feedback"]["cues"]]:
             errs.append("step-rate cue offered although step rate is already above most reference runners")
@@ -219,7 +221,7 @@ def check_targets(f, md, rule):
     if not rec:
         return ["step-rate cue missing"]
     t = rec.get("target") or {}
-    lo, hi = round(c * 1.05), round(c * 1.10)
+    lo, hi = step_rate_target(c) or (round(c * 1.05), round(c * 1.10))
     if (t.get("low_spm"), t.get("high_spm"), t.get("measured_spm")) != (lo, hi, round(c)):
         errs.append(f"target {t} != {lo}-{hi} from {round(c)}")
     if f"{lo} to {hi} steps per minute" not in md or f"up from {round(c)}" not in md:

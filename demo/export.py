@@ -214,6 +214,7 @@ def public_findings(f: dict, clip: dict, frames: list[dict]) -> dict:
             "confidence": pick(a["confidence"], "level"),
         },
         "feedback": pick(f["feedback"], "summary", "source", "trace", "cues"),
+        "checks": f["checks"],
         "extras": [without_cm(e) for e in f["extras"]],
         "key_frames": frames,
     }
@@ -244,12 +245,13 @@ def export_rear(clip: dict, folder: Path) -> dict:
         ffmpeg("-i", dest / "video.mp4", "-frames:v", "1", "-update", "1", work / "poster.png")
         save_photo(work / "poster.png", dest / "poster.jpg", 960)
     rear["items"] = [without_cm(e) for e in rear["items"]]
-    data = pose_json(pose, {})
-    data["contacts"] = [{"t": s["t"], "side": s["side"], "index": i, "reach_ic": s["offset"]} for i, s in enumerate(rear["steps"])]
+    data = pose_json(pose, {}) | {"leg_px": rear["leg_px"]}
+    data["contacts"] = [{"t": s["t"], "side": s["side"], "index": i, "reach_ic": s["gap"]} for i, s in enumerate(rear["steps"])]
     texts = [write_json(dest / "pose.json", data), write_json(dest / "findings.json", {"video": clip["name"], "rear": rear})]
     if any(bad in t for t in texts for bad in ("/Users/", ".mov", "height_cm")):
         raise SystemExit(f"{clip['slug']}: private details in the exported data")
-    return {"slug": clip["slug"], "name": clip["name"], "view": "rear", "speed_ms": round(clip["mph"] * 0.44704, 3)}
+    return {"slug": clip["slug"], "name": clip["name"], "view": "rear", "narrow": rear["checks"][0]["answer"],
+            "speed_ms": round(clip["mph"] * 0.44704, 3)}
 
 
 def rounded(x):

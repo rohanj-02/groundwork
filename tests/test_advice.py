@@ -111,7 +111,7 @@ def test_report_shows_the_five_parts_for_a_judged_clip():
     md = report_md(ev.findings_for("borderline"))
     for h in ("## What was measured", "## What it might mean", "## What to try", "## How sure is this"):
         assert h in md
-    assert "**Confidence:" in md and "(context, not a fault)" in md
+    assert "**Confidence:" in md and "The verdict doesn't use it" in md
 
 
 def test_report_renders_old_findings_without_advice():

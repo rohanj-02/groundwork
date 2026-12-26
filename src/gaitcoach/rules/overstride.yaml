@@ -77,9 +77,9 @@ supporting:
       each other.
     citations: [souza2016, bramah2018]
 cadence_note: >
-  Step rate rises with speed and varies a lot between runners. There is no
-  single target: the often-quoted 180 steps per minute comes mainly from
-  studies of running efficiency, not injury research (Souza 2016).
+  Step rate rises with speed and varies between runners. People often quote
+  180 steps per minute, which comes mainly from running efficiency studies,
+  not injury research (Souza 2016).
 thresholds:
   source: ric2024 (Fukuchi 2017 for the speed trend above its fastest runners)
   possible_percentile: 75
@@ -101,9 +101,11 @@ cues:
     citations: [heiderscheit2011, lieberman2015, anderson2022]
     when: [likely, possible]
     target_pct: [5, 10]
-    # Not offered when step rate is already above this percentile of reference
-    # runners at every plausible speed: the evidence is for raising a runner's
-    # own preferred rate, and a still quicker rhythm was not studied from there.
+    # Not offered above the step rate goal in steps.yaml, or when step rate is
+    # already above this percentile of reference runners at every plausible
+    # speed: the evidence is for raising a runner's own preferred rate, and a
+    # still quicker rhythm was not studied from there.
+    skip_above_spm: 170
     skip_above_percentile: 90
   - id: land_under
     text: Focus on landing with your foot closer under your hips instead of reaching out in front.

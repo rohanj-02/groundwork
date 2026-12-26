@@ -14,6 +14,7 @@ import re
 import unicodedata
 
 from . import quality
+from .checks import step_rate_target
 
 LEVEL_TEXT = {
     "likely": "Overstriding is likely in this clip.",
@@ -180,12 +181,12 @@ def _cadence_item(findings: dict, rule: dict) -> dict | None:
                  "usual": _ordinal(p) if hi - lo <= 10 else
                  f"between {_ordinal(lo).replace('around ', '')} and {_ordinal(hi).replace('around ', '')}"}[status]
         text = (f"{value} steps per minute. Most reference runners at this speed are between {ref['10']} and "
-                f"{ref['90']} (10th to 90th percentile), so yours is {where}. This is context, not a fault.")
+                f"{ref['90']} (10th to 90th percentile), so yours is {where}. The verdict doesn't use it.")
     else:
         text = (f"{value} steps per minute. Step rate rises with speed, so without your treadmill speed it cannot be "
                 f"placed reliably. Depending on your real speed, it would range from "
                 f"{_ordinal(lo).replace('around ', '')} to {_ordinal(hi).replace('around ', '')} among reference "
-                "runners. This is context, not a fault.")
+                "runners. The verdict doesn't use it.")
     return {"id": "cadence", "role": "context", "label": "Step rate", "value": value, "unit": "steps per minute",
             "percentile": p, "percentile_range": [round(lo), round(hi)], "reference": ref, "placeable": placeable,
             "status": status, "used_in_verdict": False, "text": text,
@@ -509,11 +510,12 @@ def advice(findings: dict, rule: dict) -> dict:
         rec = {"id": c["id"], "text": c["text"], "evidence_tier": c["evidence_tier"], "citations": c["citations"]}
         if c["id"] == "cadence_up" and cad:
             skip = c.get("skip_above_percentile")
-            if skip is not None and cad["placeable"] and cad["percentile_range"][0] >= skip:
+            if cad["value"] > c.get("skip_above_spm", float("inf")) or (
+                    skip is not None and cad["placeable"] and cad["percentile_range"][0] >= skip):
                 continue
             p_lo, p_hi = c.get("target_pct", [5, 10])
             c_now = sm["cadence_spm"]
-            lo, hi = round(c_now * (1 + p_lo / 100)), round(c_now * (1 + p_hi / 100))
+            lo, hi = step_rate_target(c_now) or (round(c_now * (1 + p_lo / 100)), round(c_now * (1 + p_hi / 100)))
             rec["target"] = {"measured_spm": cad["value"], "low_spm": lo, "high_spm": hi, "pct": [p_lo, p_hi]}
             rec["target_text"] = (f"For you, that is about {lo} to {hi} steps per minute at the same speed (up "
                                   f"from {cad['value']} in this clip).")

@@ -1,0 +1,52 @@
+# Two checks beside the overstriding verdict: a low step rate, and feet that land too close together.
+# They never change the overstriding verdict.
+id: steps
+title: Step rate and narrow steps
+step_rate:                    # steps per minute, both feet
+  low_below: 160
+  goal: [160, 170]
+  first_step_pct: [5, 10]     # the increase the lab studies tested; the suggested range is where this meets the goal
+  basis: >
+    Lower step rates went with more injuries over the following year in 631 recreational runners (Urbaczka 2026). Among
+    68 high school runners at 3.3 m/s, shin injuries were more common at 164 steps per minute or less than at 174 or
+    more (Luedke 2016). Raising the
+    rate by 5% cut the energy absorbed at the knee by about 20% (Heiderscheit 2011). None of these studies sets 160 as a
+    limit; it is a round number just below theirs. There is no evidence that everyone should reach 180.
+    Step rate also depends on height and speed: in 860 recreational runners it fell by 4.4 steps per minute for every
+    10 cm of height and rose by 3 for every km/h (Malisoux 2023). In the runners behind this app's reference data, 21%
+    of the healthy and 31% of the injured were below 160, but not once height, speed and sex were taken into account
+    (odds ratio 1.18, 95% interval 0.79 to 1.77).
+  text:
+    low: "{spm} steps per minute is low."
+    ok: "{spm} steps per minute. Low means below 160."
+  why: At the same speed, quicker, shorter steps mean less work for your knees on each landing.
+  try: Keep the treadmill at the same speed and aim for {low} to {high} steps per minute. A metronome app makes it easier.
+  try_in_stages: Keep the treadmill at the same speed and start with {low} to {high} steps per minute. Once that feels normal, build up to {goal_low} to {goal_high}.
+  citations: [urbaczka2026, luedke2016, heiderscheit2011, malisoux2023]
+step_width:                   # sideways distance between the middles of the left and right heels, in leg lengths
+  heel_width: 0.084           # heel breadth is 4.1% of height for men and women (ANSUR II); a leg is 49%
+  narrow_below: 0.042         # half a heel: the heels overlap by more than half
+  clear_from: 0.084           # a whole heel: there is space between the heels
+  basis: >
+    Seen from behind, the left and right feet should not overlap where they land (Souza 2016). The limits turn that into
+    a distance. Step width read from video came out 0.02 leg lengths too narrow on the two labelled clips, so a reading
+    just under the first limit still means overlapping heels. In lab studies of 15 runners each, narrower steps raised the strain
+    on the iliotibial band (Meardon 2012) and the stress on the shin bone (Meardon 2014). In this app's reference data,
+    injured runners did not have narrower steps than healthy ones, so this is not presented as an injury risk.
+  text:
+    crossed: Your feet cross past each other as they land.
+    "yes": Your left and right feet land on almost the same line, so your footprints overlap.
+    borderline: Your left and right footprints overlap a little.
+    "no": There is space between your left and right footprints.
+  why: In lab tests, narrower steps put more strain on the outside of your thigh and on your shin.
+  try: Picture a line down the middle of the belt and land with one foot on each side of it.
+  citations: [souza2016, meardon2012, meardon2014, ansur2014]
+citations:
+  urbaczka2026: "Urbaczka J, et al. Running style and the risk of running-related injuries: a 1-year prospective cohort 4HAIE study. Gait Posture. 2026. doi:10.1016/j.gaitpost.2026.110729"
+  luedke2016: "Luedke LE, et al. Influence of step rate on shin injury and anterior knee pain in high school runners. Med Sci Sports Exerc. 2016;48(7):1244-1250. doi:10.1249/MSS.0000000000000890"
+  heiderscheit2011: "Heiderscheit BC, et al. Effects of step rate manipulation on joint mechanics during running. Med Sci Sports Exerc. 2011;43(2):296-302. doi:10.1249/MSS.0b013e3181ebedf4"
+  malisoux2023: "Malisoux L, et al. Reference values and determinants of spatiotemporal and kinetic variables in recreational runners. Orthop J Sports Med. 2023;11(10). doi:10.1177/23259671231204629"
+  souza2016: "Souza RB. An evidence-based videotaped running biomechanics analysis. Phys Med Rehabil Clin N Am. 2016;27(1):217-236. doi:10.1016/j.pmr.2015.08.006"
+  meardon2012: "Meardon SA, Campbell S, Derrick TR. Step width alters iliotibial band strain during running. Sports Biomech. 2012;11(4):464-472. doi:10.1080/14763141.2012.699547"
+  meardon2014: "Meardon SA, Derrick TR. Effect of step width manipulation on tibial stress during running. J Biomech. 2014;47(11):2738-2744. doi:10.1016/j.jbiomech.2014.04.047"
+  ansur2014: "Gordon CC, et al. 2012 anthropometric survey of U.S. Army personnel: methods and summary statistics. NATICK/TR-15/007. 2014"
