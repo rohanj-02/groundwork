@@ -36,12 +36,18 @@ def refused():
 
 
 def _valid(f, rule):
+    """The template's own sentences, traced to their facts: a reply in the format the model is asked for."""
     t = fb.template(f, rule)
-    return {"summary": t["summary"], "cue_ids": t["cue_ids"]}
+    return {"sentences": fb.auto_trace(t["summary"], f, rule), "cue_ids": t["cue_ids"]}
 
 
-INVALID_CUE = {"summary": "Your foot lands ahead of your hips.", "cue_ids": ["barefoot_drills"]}
-INVALID_EMPTY = {"summary": "", "cue_ids": []}
+def _text(reply):
+    return " ".join(s["text"] for s in reply["sentences"])
+
+
+INVALID_CUE = {"sentences": [{"text": "Your foot lands ahead of your hips.", "facts": ["reach"]}],
+               "cue_ids": ["barefoot_drills"]}
+INVALID_EMPTY = {"sentences": [], "cue_ids": []}
 
 
 class FakeResponse:
@@ -99,7 +105,8 @@ def test_valid_reply_is_accepted(ollama, judged, rule):
     fake = ollama(reply)
     out = fb.ollama_feedback(judged, rule, MODEL, timeout=7.0)
     assert out["source"] == f"ollama:{MODEL}"
-    assert out["summary"] == reply["summary"].strip() and out["cue_ids"] == reply["cue_ids"]
+    assert out["summary"] == _text(reply) and out["cue_ids"] == reply["cue_ids"]
+    assert out["trace"] == reply["sentences"]
     assert out["rejected"] == []
     assert len(fake.calls) == 1
     call = fake.calls[0]
@@ -115,6 +122,10 @@ def test_prompt_carries_only_engine_facts(ollama, judged, rule):
     prompt = fake.calls[0]["json"]["messages"][0]["content"]
     level = judged["verdict"]["level"]
     assert level in prompt
+    # the facts are offered by id, with the engine's sentence for each
+    for fid, fact in fb.fact_table(judged, rule).items():
+        assert f'"{fid}": {json.dumps(fact["about"])}' in prompt, fid
+    assert '"sentences"' in prompt and '"facts"' in prompt
     # the model is offered exactly the cues that fit the verdict, never the others
     for c in rule["cues"]:
         assert (f'"{c["id"]}"' in prompt) == (level in c["when"]), c["id"]
@@ -122,19 +133,23 @@ def test_prompt_carries_only_engine_facts(ollama, judged, rule):
 
 def test_whitespace_around_summary_is_trimmed(ollama, judged, rule):
     reply = _valid(judged, rule)
-    ollama({"summary": "  " + reply["summary"] + "\n", "cue_ids": reply["cue_ids"]})
-    assert fb.ollama_feedback(judged, rule, MODEL)["summary"] == reply["summary"]
+    padded = {**reply, "sentences": [{**s, "text": "  " + s["text"] + "\n"} for s in reply["sentences"]]}
+    ollama(padded)
+    assert fb.ollama_feedback(judged, rule, MODEL)["summary"] == _text(reply)
 
 
 # ---------------------------------------------------------------- retry
 
-@pytest.mark.parametrize("first", [INVALID_CUE, INVALID_EMPTY, {"text": "wrong keys"}, {"summary": "x", "cue_ids": "cadence_up"}],
-                         ids=["unknown_cue", "empty", "wrong_keys", "cue_ids_not_list"])
+@pytest.mark.parametrize("first", [INVALID_CUE, INVALID_EMPTY, {"text": "wrong keys"},
+                                   {"sentences": [{"text": "Overstriding is possible.", "facts": ["verdict"]}],
+                                    "cue_ids": "cadence_up"},
+                                   {"summary": "Overstriding is possible in this clip.", "cue_ids": ["cadence_up"]}],
+                         ids=["unknown_cue", "empty", "wrong_keys", "cue_ids_not_list", "untraced_summary"])
 def test_invalid_then_valid_uses_the_retry(ollama, judged, rule, first):
     good = _valid(judged, rule)
     fake = ollama(first, good)
     out = fb.ollama_feedback(judged, rule, MODEL)
-    assert out["source"] == f"ollama:{MODEL}" and out["summary"] == good["summary"]
+    assert out["source"] == f"ollama:{MODEL}" and out["summary"] == _text(good)
     assert len(out["rejected"]) == 1 and out["rejected"][0] and all(isinstance(e, str) for e in out["rejected"][0])
     assert len(fake.calls) == 2
     second = fake.calls[1]["json"]["messages"]
@@ -174,7 +189,8 @@ def test_server_problems_fall_back_without_retrying(ollama, judged, rule, error)
 
 
 def test_refused_clip_falls_back_to_refilm(ollama, refused, rule):
-    ollama({"summary": "You are overstriding.", "cue_ids": ["cadence_up"]}, INVALID_CUE)
+    ollama({"sentences": [{"text": "You are overstriding.", "facts": ["verdict"]}], "cue_ids": ["cadence_up"]},
+           INVALID_CUE)
     out = fb.ollama_feedback(refused, rule, MODEL)
     assert out["source"] == "template" and out["cue_ids"] == ["refilm"]
     assert any("does not apply" in e or "cadence_up" in e for e in out["rejected"][0])
@@ -243,7 +259,7 @@ def test_live_model_output_is_validated_or_replaced(judged, rule, live_ollama):
         assert out["rejected"], "a fallback must say why"
     else:
         assert out["source"] == f"ollama:{live_ollama}"
-        assert fb.validate({"summary": out["summary"], "cue_ids": out["cue_ids"]}, judged, rule) == []
+        assert fb.trace({"sentences": out["trace"], "cue_ids": out["cue_ids"]}, judged, rule) == []
 
 
 @pytest.mark.llm

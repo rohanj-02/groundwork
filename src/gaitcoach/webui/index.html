@@ -209,7 +209,9 @@ function fail(msg){show('report');$('report').replaceChildren(h('div',{class:'ve
 async function start(url,body){$('formerr').hidden=true;$('go').disabled=true;show('busy');$('busymsg').textContent=body?'Uploading':'Starting';
   try{const r=await fetch(url,{method:'POST',body});const j=await r.json();if(!r.ok)return fail(j.error||'The server refused the request.');history.replaceState(null,'','#job='+j.job);poll(j.job);}
   catch(e){fail('Could not reach the gaitcoach server.');}}
-async function poll(id){try{const j=await(await fetch('/api/jobs/'+id)).json();
+async function poll(id){try{const r=await fetch('/api/jobs/'+id);
+  if(r.status===404){history.replaceState(null,'',location.pathname);return fail('This analysis is no longer available: the server may have been restarted before it finished. Run it again.');}
+  const j=await r.json();
   if(j.status==='done'){render(j.findings,id);$('go').disabled=!file;return;}
   if(j.status==='error')return fail(j.error);
   $('busymsg').textContent=j.stage||'Working';setTimeout(()=>poll(id),700);}catch(e){fail('Lost contact with the gaitcoach server.');}}
@@ -272,7 +274,7 @@ function render(f,job){const v=f.verdict,[kick,head,cv]=LEVEL[v.level],R=$('repo
   out.push(h('div',{class:'verdict',style:{'--v':`var(${cv})`}},h('div',{class:'kicker'},'Overstriding · '+kick),h('h3',{},head),
     h('p',{},summary),
     conf?h('div',{class:'conf'},'Confidence: ',h('b',{},conf)):null,
-    h('div',{class:'src'},f.video+' · wording: '+(f.feedback.source==='template'?'fixed template':'local model '+f.feedback.source.replace('ollama:','')+', checked against the measurements'))));
+    h('div',{class:'src'},f.video+' · wording: '+(f.feedback.source==='template'?'fixed template':(f.feedback.source.startsWith('ollama:')?'local model '+f.feedback.source.slice(7):'hosted model '+f.feedback.source)+', checked against the measurements'))));
   if(v.level==='inconclusive'){
     out.push(h('section',{},h('h2',{},'Why this clip could not be judged'),h('ul',{class:'reasons'},f.quality.reasons.map(r=>h('li',{},r)))));
     const steps=a?a.recommendation.map(r=>r.text):f.feedback.cues.map(c=>c.text);

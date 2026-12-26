@@ -12,7 +12,7 @@ from . import feedback as fb
 from . import quality, reference
 from .pose import PoseSeq, extract
 from .side import SideAnalysis, analyze_side
-from .verdict import cadence_context, judge, load_rule, resolve_speed
+from .verdict import cadence_context, judge, load_rule, resolve_speed, stride_length
 
 DEFAULT_MODEL = Path(__file__).resolve().parents[2] / "models" / "pose_landmarker_heavy.task"
 
@@ -55,6 +55,9 @@ def build_findings(pose: PoseSeq, speed_ms: float | None = None, height_cm: floa
         speed = resolve_speed(side, speed_ms, height_cm)
         findings["speed"] = speed
         findings["verdict"] = judge(side, rule, speed)
+        stride = stride_length(side.cadence_spm, speed)
+        if stride is not None:
+            findings["summary"]["stride"] = stride
         cc = cadence_context(side.cadence_spm, speed)
         findings["summary"]["cadence_reference"] = {p: cc["reference"][p] for p in ("10", "50", "90")}
         findings["summary"]["cadence_context"] = cc
@@ -80,7 +83,12 @@ def attach_feedback(findings: dict, rule: dict, llm_model: str | None = None) ->
     The single place feedback is assembled (build_findings uses it for the template, analyze_video
     again for the model after the landing frames are saved)."""
     base = {k: v for k, v in findings.items() if k != "feedback"}
-    out = fb.ollama_feedback(base, rule, llm_model) if llm_model else fb.template(base, rule)
+    if not llm_model:
+        out = fb.template(base, rule)
+    elif isinstance(llm_model, str):                              # an Ollama model name, as before
+        out = fb.ollama_feedback(base, rule, llm_model)
+    else:                                                         # llm.LLMConfig: Ollama or a hosted API
+        out = fb.llm_feedback(base, rule, llm_model)
     findings["feedback"] = fb.feedback_block(out, rule)
     return findings
 
@@ -137,7 +145,8 @@ def key_frames(video: Path, pose: PoseSeq, side: SideAnalysis, out_dir: Path, n:
 def analyze_video(video: Path, out_dir: Path, speed_ms: float | None = None, height_cm: float | None = None,
                   capture_fps: float | None = None, llm_model: str | None = None,
                   model: Path = DEFAULT_MODEL, progress: Callable[[str], None] = lambda s: None,
-                  pose_cache: Path | None = None) -> dict:
+                  pose_cache: Path | None = None, pose_out: Path | None = None) -> dict:
+    """pose_out, if given, receives the tracked pose (.npz) for playback."""
     out_dir.mkdir(parents=True, exist_ok=True)
     if pose_cache and pose_cache.exists():
         progress("Loading saved body tracking")
@@ -151,6 +160,8 @@ def analyze_video(video: Path, out_dir: Path, speed_ms: float | None = None, hei
         if pose_cache:
             pose_cache.parent.mkdir(parents=True, exist_ok=True)
             pose.save(pose_cache)
+    if pose_out:
+        pose.save(pose_out)
     progress("Finding landings and measuring them")
     findings, side = build_findings(pose, speed_ms, height_cm, llm_model=None)
     if side is not None and side.steps:

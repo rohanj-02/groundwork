@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from gaitcoach import cli, pipeline
+from gaitcoach import limits as cli_limits
 from gaitcoach.pipeline import build_findings
 from synth import empty_pose, make_runner
 
@@ -138,6 +139,79 @@ def test_main_serve_hands_options_to_the_web_server(monkeypatch):
     import gaitcoach.web as web
     monkeypatch.setattr(web, "serve", lambda host, port, llm: seen.append((host, port, llm)))
     assert cli.main(["serve", "--port", "9999", "--llm", "llama3.1:8b"]) == 0
-    assert seen == [("127.0.0.1", 9999, "llama3.1:8b")]
+    assert [(h, p, c.label) for h, p, c in seen] == [("127.0.0.1", 9999, "ollama:llama3.1:8b")]
     cli.main(["serve"])
     assert seen[-1] == ("127.0.0.1", 8642, None)
+
+
+@pytest.mark.parametrize("flag,value", [
+    ("--speed", "0"), ("--speed", "-3"), ("--speed", "50"), ("--speed", "nan"),
+    ("--height", "1.72"), ("--height", "0"), ("--height", "-170"),
+    ("--capture-fps", "0"), ("--capture-fps", "5"),
+])
+def test_main_rejects_implausible_numbers(tmp_path, fake_extract, capsys, flag, value):
+    """Height in metres, a negative speed or a zero frame rate must stop with a message, not give a verdict."""
+    with pytest.raises(SystemExit) as e:
+        cli.main(["analyze", str(tmp_path / "a.mp4"), flag, value, "--out", str(tmp_path / "o")])
+    assert e.value.code == 2
+    assert fake_extract == []
+    assert flag in capsys.readouterr().err
+
+
+def test_main_accepts_the_same_ranges_as_the_web_app(tmp_path, fake_extract):
+    for speed, height, fps in (("1", "120", "24"), ("8", "220", "1000")):
+        assert cli.main(["analyze", str(tmp_path / "a.mp4"), "--speed", speed, "--height", height,
+                         "--capture-fps", fps, "--out", str(tmp_path / "o")]) == 0
+    assert web_ranges() == (cli_limits.SPEED_MS, cli_limits.HEIGHT_CM, cli_limits.CAPTURE_FPS)
+
+
+def web_ranges():
+    from gaitcoach import web
+    h = web.Handler.__new__(web.Handler)
+    lo = h._params({"speed": ["1"], "height": ["120"], "fps": ["24"]})
+    hi = h._params({"speed": ["8"], "height": ["220"], "fps": ["1000"]})
+    out = h._params({"speed": ["0.99"], "height": ["119"], "fps": ["23"]})
+    assert None not in lo.values() and None not in hi.values() and set(out.values()) == {None}
+    return ((lo["speed_ms"], hi["speed_ms"]), (lo["height_cm"], hi["height_cm"]),
+            (lo["capture_fps"], hi["capture_fps"]))
+
+
+def test_main_reports_unusable_input_in_one_line_and_carries_on(tmp_path, monkeypatch, capsys):
+    from gaitcoach.pose import InputError
+
+    def fake(video, model, capture_fps=None):
+        if Path(video).name == "bad.mov":
+            raise InputError("this file could not be read as a video")
+        return make_runner(gait="treadmill", source=str(video))[0]
+    monkeypatch.setattr(pipeline, "extract", fake)
+    rc = cli.main(["analyze", str(tmp_path / "bad.mov"), str(tmp_path / "good.mov"), "--out", str(tmp_path / "o")])
+    assert rc == 1
+    err = capsys.readouterr().err
+    assert "bad.mov: this file could not be read as a video" in err and "Traceback" not in err
+    assert (tmp_path / "o" / "good" / "report.md").is_file()
+
+
+def test_cli_says_where_it_looked_for_a_missing_pose_model(tmp_path, monkeypatch, capsys):
+    from gaitcoach import pose
+    missing = tmp_path / "models" / "pose_landmarker_heavy.task"
+    monkeypatch.setattr(pipeline, "extract", lambda video, model, capture_fps=None: pose.extract(video, missing))
+    (tmp_path / "a.mov").write_bytes(b"x")
+    rc = cli.main(["analyze", str(tmp_path / "a.mov"), "--out", str(tmp_path / "o")])
+    err = capsys.readouterr().err
+    assert rc == 1 and "pose model not found" in err and str(missing) in err and "Traceback" not in err
+
+
+def test_report_is_written_even_if_a_summary_holds_a_lone_surrogate(tmp_path, monkeypatch):
+    """Defence in depth: the checker rejects such text, but the report write must not crash the run if one slips by."""
+    real = pipeline.analyze_video
+
+    def with_surrogate(*a, **k):
+        f = real(*a, **k)
+        f["feedback"]["summary"] += " \ud83d"
+        return f
+    monkeypatch.setattr(pipeline, "analyze_video", with_surrogate)
+    monkeypatch.setattr(pipeline, "extract", lambda video, model, capture_fps=None:
+                        make_runner(gait="treadmill", source=str(video))[0])
+    (tmp_path / "a.mov").write_bytes(b"x")
+    assert cli.main(["analyze", str(tmp_path / "a.mov"), "--out", str(tmp_path / "o")]) == 0
+    assert (tmp_path / "o" / "a" / "report.md").is_file()

@@ -175,8 +175,9 @@ class _Resp:
 def test_ollama_prompt_carries_structured_facts_and_validates(monkeypatch, judged, rule_):
     calls = []
     good = fb.template(judged, rule_)
-    replies = [json.dumps({"summary": "You are overstriding.", "cue_ids": ["cadence_up"]}),
-               json.dumps({"summary": good["summary"], "cue_ids": good["cue_ids"]})]
+    replies = [json.dumps({"sentences": [{"text": "You are overstriding.", "facts": ["verdict"]}],
+                           "cue_ids": ["cadence_up"]}),
+               json.dumps({"sentences": fb.auto_trace(good["summary"], judged, rule_), "cue_ids": good["cue_ids"]})]
 
     def fake(url, timeout=None, json=None, **kw):
         calls.append(json)

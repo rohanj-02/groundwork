@@ -2,12 +2,14 @@
 
 Run from the repo root with the project venv.
 
+Times measured on the development Mac on 14 Dec 2026; they vary with load.
+
 | Tier | Command | Needs | Time |
 |---|---|---|---|
-| fast | `.venv/bin/python -m pytest -m "not data and not slow"` | nothing outside `src/` | ~3 s |
-| data | `.venv/bin/python -m pytest -m data` | `data/cache/s00N.npz`, `data/clips/*.mov`, `data/fukuchi2017/` (tests skip if a file is missing) | ~1 s |
+| fast | `.venv/bin/python -m pytest -m "not data and not slow"` | nothing outside `src/` | about 10-20 s |
+| data | `.venv/bin/python -m pytest -m data` | `data/cache/s00N.npz`, `data/clips/*.mov`, `data/fukuchi2017/` (tests skip if a file is missing) | about 20 s |
 | llm | `.venv/bin/python -m pytest --run-llm -m llm` (or `GAITCOACH_RUN_LLM=1`) | a running Ollama with the model (`--llm-model`, default `llama3.1:8b`). The sandbox blocks localhost, so run this outside it | depends on the model |
-| everything | `.venv/bin/python -m pytest` | runs fast + data + slow; llm tests are skipped unless asked for | ~3 s |
+| everything | `.venv/bin/python -m pytest` | runs fast + data + slow; llm tests are skipped unless asked for | about 1-1.5 min, of which the engine-sentence sweep is 25-40 s |
 
 Markers are registered in `pyproject.toml` (`data`, `slow`, `llm`). `xfail_strict = true` is on: a
 test marked `xfail(reason="BUG: ...")` documents a known bug, and the run fails when the bug is fixed
@@ -32,6 +34,11 @@ and the test starts passing. Remove the marker then. `-rfEsxX` prints skip and x
 - `test_regression_data.py` and `golden/arellano2015.json`: the four real cached clips checked
   against golden numbers with tolerances.
 - `test_core.py`: the original ten tests.
+- `test_trace.py`: the feedback checker (`feedback.trace` and `validate`); see `docs/llm_checker.md`.
+- `test_engine_sentences.py` (slow, 25-40 s) and `golden/engine_sentences_rejected.tsv`: every
+  sentence of every fact's text, about 8,200 of them, restated as written and checked. The engine
+  sentences the checker rejects on purpose are listed by shape, count and reason; any other
+  rejection, or a change to the list, fails the test.
 - `test_advice.py`, if present, belongs to the feedback and report work and is not maintained here.
 
 ## Updating the golden numbers
@@ -46,3 +53,17 @@ After a deliberate engine change moves the real-clip numbers:
 `--update` rewrites the measured `value` fields and landing counts. It keeps the tolerances and the
 expected verdict sets, because those are judgement calls. If a verdict is meant to change, edit
 `levels` by hand and record the reason in PROGRESS.md.
+
+## Updating the list of rejected engine sentences
+
+After a reviewed change to the checker's strictness:
+
+```
+uv run python tests/test_engine_sentences.py --update   # rewrite golden/engine_sentences_rejected.tsv
+```
+
+This is a separate command, never a test run: a pytest run only compares, and fails if
+`GAITCOACH_UPDATE_ENGINE_SWEEP` is set, so a variable left set cannot fold a regression into the
+list. The command prints the diff and exits with status 1 when the list changed. Review the diff
+before committing it with the change that caused it: a `+` line is an engine sentence the checker
+now rejects.

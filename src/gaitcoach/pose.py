@@ -5,7 +5,10 @@ so another pose model can be swapped in by producing the same structure.
 """
 from __future__ import annotations
 
+import os
+import threading
 import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -148,7 +151,43 @@ def locate_runner(samples: list[list[tuple]], width: int, height: int, pad: floa
     return box, best["hip"], best["span"]
 
 
-def extract(video: Path, model: Path, capture_fps: float | None = None) -> PoseSeq:
+class InputError(ValueError):
+    """A problem with the clip or the setup that one plain sentence explains (shown as is to the user).
+
+    The sentence names no absolute path: the web app shows it to whoever uses the page. `where`, if set, is the
+    local path concerned, for the command line to add."""
+
+    def __init__(self, message: str, where: str | None = None):
+        super().__init__(message)
+        self.where = where
+
+
+_REPO = Path(__file__).resolve().parents[2]
+
+
+def _shown_path(path: Path) -> str:
+    """A path as a message may show it: relative to the repository, or the file name alone."""
+    p = Path(path).resolve()
+    return p.relative_to(_REPO).as_posix() if p.is_relative_to(_REPO) else p.name
+
+
+def _keep_at_most(inflight: set, limit: int) -> set:
+    """Block until at most `limit` of these futures are unfinished; return the unfinished ones.
+
+    wait() is given only unfinished futures, so it blocks until one completes (given finished ones too, it would
+    return at once and the caller would spin)."""
+    while len(inflight) > limit:
+        _, inflight = wait(inflight, return_when=FIRST_COMPLETED)
+    return inflight
+
+
+def default_workers() -> int:
+    """Pose inference threads: half the cores, at most four (more stops paying off for one clip)."""
+    return max(1, min(4, (os.cpu_count() or 2) // 2))
+
+
+def extract(video: Path, model: Path, capture_fps: float | None = None, timings: dict | None = None,
+            workers: int | None = None) -> PoseSeq:
     """Run MediaPipe PoseLandmarker over a video in two passes.
 
     Pass 1 samples a few frames per second across the whole image to decide
@@ -159,17 +198,27 @@ def extract(video: Path, model: Path, capture_fps: float | None = None) -> PoseS
     capture_fps overrides the container frame rate. Phone slow-motion files are
     often stored at 30 fps while having been filmed at 120 or 240; without the
     override every timing metric would be wrong by that factor.
+
+    workers is how many pose models run at once (default_workers() if not given; 1 is the original
+    single-threaded pass). timings, if given, is filled with where the time went: pass1_s and pass2_s
+    (wall time of each pass, decoding included), total_s, frames, pass1_frames, workers and chunks.
     """
     import cv2
     import mediapipe as mp
     from mediapipe.tasks.python import BaseOptions, vision
 
+    # Messages name no absolute paths: the web app shows them as they are.
+    if not Path(model).is_file():
+        raise InputError(f"pose model not found ({_shown_path(model)}); download it as shown in the README "
+                         "(\"From a video\")", where=str(model))
+    if not Path(video).is_file():
+        raise InputError("no such file")
     cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():
-        raise FileNotFoundError(f"cannot open video: {video}")
+        raise InputError("this file could not be read as a video")
     container_fps = cap.get(cv2.CAP_PROP_FPS) or 0.0
     if container_fps <= 0:
-        raise ValueError(f"video reports no frame rate: {video}")
+        raise InputError("the video reports no frame rate")
     width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
@@ -186,59 +235,99 @@ def extract(video: Path, model: Path, capture_fps: float | None = None) -> PoseS
     def as_image(frame):
         return mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
 
+    workers = max(1, int(workers or default_workers()))
     t0 = time.perf_counter()
 
-    # Pass 1: who is the runner?
+    # Pass 1: who is the runner? Sampled frames are independent, so workers share them. MediaPipe
+    # releases the GIL while it infers, and IMAGE mode keeps no state, so the result does not
+    # depend on how many workers there are.
     every = max(1, int(round(container_fps / 6.0)))
-    samples = []
-    with vision.PoseLandmarker.create_from_options(options(vision.RunningMode.IMAGE, 4)) as lm:
+    local = threading.local()
+    made: list = []
+
+    def detect(img):
+        if not hasattr(local, "lm"):
+            local.lm = vision.PoseLandmarker.create_from_options(options(vision.RunningMode.IMAGE, 4))
+            made.append(local.lm)
+        return _people(local.lm.detect(img), width, height)
+
+    pending: list = []                               # every sample, in frame order
+    inflight: set = set()                            # the ones not finished yet
+    with ThreadPoolExecutor(workers) as pool:
         i = 0
         while True:
             ok, frame = cap.read()
             if not ok:
                 break
             if i % every == 0:
-                samples.append(_people(lm.detect(as_image(frame)), width, height))
+                pending.append(pool.submit(detect, as_image(frame)))
+                inflight.add(pending[-1])
+                inflight = _keep_at_most(inflight, 2 * workers)   # keep few decoded frames waiting
             i += 1
+        samples = [f.result() for f in pending]
+    for lm in made:
+        lm.close()
+    cap.release()
     n_total = i
+    t1 = time.perf_counter()
     if n_total == 0:
-        raise ValueError(f"video has no frames: {video}")
+        raise InputError("the video has no frames")
     located = locate_runner(samples, width, height)
     if located is None:
-        raise ValueError(f"no runner found in {video}: nobody with moving legs was detected")
+        raise InputError("no runner was found: nobody with moving legs was detected")
     (bx0, by0, bx1, by1), home_hip, home_span = located
 
-    # Pass 2: track the runner inside their region.
+    # Pass 2: track the runner inside their region. Tracking carries state from frame to frame, so
+    # the clip is cut into consecutive chunks, one per worker, each with its own decoder and
+    # tracker. A chunk starts tracking one second early and keeps only its own frames, so the
+    # tracker has settled where its results begin, as it has in a single pass.
     xy_all = np.full((n_total, N_LANDMARKS, 2), np.nan)
     z_all = np.full((n_total, N_LANDMARKS), np.nan)
     vis_all = np.zeros((n_total, N_LANDMARKS))
-    prev_hip = home_hip
-    cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-    with vision.PoseLandmarker.create_from_options(options(vision.RunningMode.VIDEO, 2)) as lm:
-        for i in range(n_total):
-            ok, frame = cap.read()
-            if not ok:
-                break
-            crop = np.ascontiguousarray(frame[by0:by1, bx0:bx1])
-            # Timestamps only need to be increasing; the container rate is fine here.
-            result = lm.detect_for_video(as_image(crop), int(round(i * 1000.0 / container_fps)))
-            best, best_score = None, -np.inf
-            for xy, z, vis in _people(result, bx1 - bx0, by1 - by0, bx0, by0):
-                hip = _hip(xy)
-                # A treadmill runner stays in place. Anyone whose hips are far
-                # from the runner's home position is somebody else; an empty
-                # frame is better than a bystander's skeleton.
-                if np.linalg.norm(hip - home_hip) > 0.5 * home_span:
+    warmup = int(round(container_fps))
+    n_chunks = max(1, min(workers, n_total // (2 * warmup) if warmup else 1))
+    bounds = np.linspace(0, n_total, n_chunks + 1).round().astype(int)
+
+    def track(a: int, b: int):
+        cap2 = cv2.VideoCapture(str(video))
+        first = max(0, a - warmup)
+        for _ in range(first):                       # decode up to the warm-up; seeking is not frame-exact
+            cap2.grab()
+        prev_hip = home_hip
+        with vision.PoseLandmarker.create_from_options(options(vision.RunningMode.VIDEO, 2)) as lm:
+            for i in range(first, b):
+                ok, frame = cap2.read()
+                if not ok:
+                    break
+                crop = np.ascontiguousarray(frame[by0:by1, bx0:bx1])
+                # Timestamps only need to be increasing; the container rate is fine here.
+                result = lm.detect_for_video(as_image(crop), int(round(i * 1000.0 / container_fps)))
+                best, best_score = None, -np.inf
+                for xy, z, vis in _people(result, bx1 - bx0, by1 - by0, bx0, by0):
+                    hip = _hip(xy)
+                    # A treadmill runner stays in place. Anyone whose hips are far
+                    # from the runner's home position is somebody else; an empty
+                    # frame is better than a bystander's skeleton.
+                    if np.linalg.norm(hip - home_hip) > 0.5 * home_span:
+                        continue
+                    score = float(vis[_LOWER].mean()) - 2.0 * float(np.linalg.norm(hip - prev_hip)) / home_span
+                    if score > best_score:
+                        best, best_score = (xy, z, vis), score
+                if best is None:
                     continue
-                score = float(vis[_LOWER].mean()) - 2.0 * float(np.linalg.norm(hip - prev_hip)) / home_span
-                if score > best_score:
-                    best, best_score = (xy, z, vis), score
-            if best is None:
-                continue
-            xy_all[i], z_all[i], vis_all[i] = best
-            prev_hip = _hip(best[0])
-    cap.release()
-    elapsed = time.perf_counter() - t0
+                if i >= a:
+                    xy_all[i], z_all[i], vis_all[i] = best
+                prev_hip = _hip(best[0])
+        cap2.release()
+
+    with ThreadPoolExecutor(n_chunks) as pool:
+        for f in [pool.submit(track, int(a), int(b)) for a, b in zip(bounds[:-1], bounds[1:])]:
+            f.result()
+    t2 = time.perf_counter()
+    elapsed = t2 - t0
+    if timings is not None:
+        timings.update(pass1_s=t1 - t0, pass2_s=t2 - t1, total_s=elapsed, frames=n_total,
+                       pass1_frames=len(samples), workers=workers, chunks=n_chunks)
     return PoseSeq(
         xy=xy_all, z=z_all, vis=vis_all,
         fps=float(capture_fps or container_fps), width=width, height=height,
