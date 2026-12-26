@@ -126,6 +126,11 @@ svg text { font: 11px var(--sans); fill: var(--muted); }
 .tile .k { font-size: 13px; color: var(--muted); }
 .tile .n { font: 500 24px/1.2 var(--sans); }
 .tile .s { font-size: 12px; color: var(--muted); }
+.tile .n small { font-size: 14px; font-weight: 400; white-space: nowrap; }
+.placement-chart { display: block; max-width: 560px; }
+@media (max-width: 760px) { .placement-chart text { font-size: 14px; } }
+.notes.about { margin-top: 12px; }
+.legend.lead { margin: 0 0 10px; }
 .cues { margin: 0; padding: 0; list-style: none; counter-reset: c; }
 .cues li { counter-increment: c; display: grid; grid-template-columns: 34px 1fr; padding: 12px 0; border-top: 1px solid var(--line); }
 .cues li::before { content: counter(c); font: 600 20px var(--sans); color: var(--lane); }

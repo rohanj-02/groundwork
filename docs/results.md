@@ -56,7 +56,7 @@ As recorded in [validation/](validation/).
 
 ## Limitations
 
-- One rule, side view, treadmill, fixed level camera. Overground and rear-view analysis are not supported yet.
+- One rule, side view, treadmill, fixed level camera. Overground running is not supported yet.
 - The offset between MediaPipe keypoints and motion-capture joint centres has not been measured; it is the main open
   validation gap. The 21 degree knee bend on s003 may be such an offset.
 - Validation on video rests on four public clips of one runner; there are no hand-labelled sessions.

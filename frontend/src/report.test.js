@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { factLabel, fmt, ord, sentencesWithSources, speedTile, strideTile, wordingSource } from "./report.js";
+import { factLabel, fmt, infoTile, ord, placements, sentencesWithSources, speedTile, strideTile, wordingSource } from "./report.js";
 
 describe("report formatting", () => {
   it("formats values the way the CLI report does", () => {
@@ -24,6 +24,19 @@ describe("report formatting", () => {
     expect(sentencesWithSources({ summary: "Old findings." })).toEqual([{ text: "Old findings.", facts: [] }]);
     expect(factLabel("note.2")).toBe("note 2");
     expect(factLabel("mystery")).toBe("mystery");
+  });
+
+  it("shows an information item with centimetres only when the height was entered", () => {
+    const b = { id: "bounce", label: "Bounce", unit: "leg lengths", value: 0.128, cm: 11.8, typical: [0.086, 0.126] };
+    expect(infoTile(b)).toEqual({ label: "Bounce", value: "12", unit: "cm", sub: "0.13 leg lengths; healthy treadmill runners 0.09 to 0.13" });
+    expect(infoTile({ ...b, cm: null })).toEqual({ label: "Bounce", value: "0.13", unit: "leg lengths", sub: "healthy treadmill runners 0.09 to 0.13" });
+    expect(infoTile({ id: "lean", label: "Forward lean", unit: "degrees", value: 3.9, cm: null, typical: null }))
+      .toEqual({ label: "Forward lean", value: "4", unit: "degrees", sub: "" });
+  });
+
+  it("places each foot on its own side of the hips as seen in the picture", () => {
+    const rear = { steps: [{ side: "left", t: 0.4, offset: 0.05 }, { side: "right", t: 0.8, offset: 0.02 }, { side: "left", t: 1.2, offset: -0.03 }] };
+    expect(placements(rear)).toEqual([{ side: "left", t: 0.4, x: -0.05 }, { side: "right", t: 0.8, x: 0.02 }, { side: "left", t: 1.2, x: 0.03 }]);
   });
 
   it("shows stride length only when it was measured", () => {

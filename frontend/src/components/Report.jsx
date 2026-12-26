@@ -1,3 +1,4 @@
+import { InfoItems, RearReport } from "./Info.jsx";
 import PoseViewer from "./PoseViewer.jsx";
 import { citeShort, fmt, LEVEL, ord, sentencesWithSources, speedTile, strideTile, wordingSource } from "../report.js";
 
@@ -136,13 +137,15 @@ function Replay({ f, pose }) {
 
 export default function Report({ f, job, pose }) {
   const v = f.verdict, a = f.advice || null;
+  if (f.rear && f.rear.ok) return <RearReport f={f} job={job} />;
   if (v.level === "inconclusive") {
+    const reasons = [...f.quality.reasons, ...((f.rear && f.rear.reasons) || [])];
     const steps = a ? a.recommendation.map((r) => r.text) : f.feedback.cues.map((c) => c.text);
     return (
       <div>
         <Verdict f={f} />
         <section className="section"><h3>Why this clip could not be judged</h3>
-          <ul className="reasons">{f.quality.reasons.map((r) => <li key={r}>{r}</li>)}</ul></section>
+          <ul className="reasons">{reasons.map((r) => <li key={r}>{r}</li>)}</ul></section>
         <section className="section"><h3>What to do next</h3>
           <ol className="cues">{steps.map((s) => <li key={s}><div>{s}</div></li>)}</ol></section>
         {pose && <Replay f={f} pose={pose} />}
@@ -188,6 +191,12 @@ export default function Report({ f, job, pose }) {
         </div>
         {cad && <p className="legend">{cad.text} {cad.note || ""}</p>}
       </section>
+      {f.extras && f.extras.length > 0 && (
+        <section className="section"><h3>More about your run</h3>
+          <p className="legend lead">For information only, not used in the verdict.</p>
+          <InfoItems items={f.extras} />
+        </section>
+      )}
       {a && <section className="section"><h3>What it might mean</h3><p className="prose">{a.interpretation}</p></section>}
       {f.feedback.cues.length > 0 && (
         <section className="section"><h3>What to try</h3>

@@ -1,13 +1,15 @@
-"""Export four saved analyses as the static files the demo page loads (demo/public/clips/).
+"""Export the saved analyses as the static files the demo page loads (demo/public/clips/).
 
-    python demo/export.py path/to/out/web
+    python demo/export.py path/to/out/web path/to/rear/clips
 
-The argument is the folder where `gaitcoach serve` keeps its jobs. For each clip this writes the video, the landing
+The first argument is the folder where `gaitcoach serve` keeps its jobs, the second holds the clips filmed from behind. For each clip this writes the video, the landing
 photos, the report data and the tracked pose. The report is built again from the saved tracking, so its sentences are
 the current ones; the export stops if any number differs from the saved result. Everything written is meant to be public:
 
 - The personal clips are cropped below the runner's chin, with one crop for the whole clip. In the low-speed clip the
   part of the background where another person sits is averaged into a few flat patches, for the whole clip.
+- The clips from behind are cropped below the neck, and everything around the runner is blurred: the window behind the
+  treadmill shows a building that could be recognised.
 - Videos have no audio track and no metadata; images are re-encoded without any.
 - The report data is a fixed list of fields. The runner's height, the values that give it away, and file names are
   left out.
@@ -28,7 +30,7 @@ sys.path.insert(0, str(ROOT / "src"))
 import numpy as np                                      # noqa: E402
 from PIL import Image                                   # noqa: E402
 
-from gaitcoach.pipeline import build_findings, key_frames               # noqa: E402
+from gaitcoach.pipeline import DEFAULT_MODEL, build_findings, key_frames, rear_frames      # noqa: E402
 from gaitcoach.pose import LM, PoseSeq                  # noqa: E402
 from gaitcoach.web import pose_json                     # noqa: E402
 
@@ -44,6 +46,14 @@ CLIPS = [
     {"slug": "personal-low-speed", "job": "19fb27624c4b", "name": "Personal: low speed (imperfect form)",
      "crop": (0, 656, 720, 624), "blur": (136, 800, 140, 168)},
 ]
+# Filmed from behind. crop as above; below `floor` (source pixels) the picture stays sharp: belt and feet only.
+REAR = [
+    {"slug": "personal-rear-high-speed", "file": "rear_7.5mph_a.mp4", "name": "Personal: high speed (from behind)", "mph": 7.5,
+     "crop": (184, 548, 456, 592), "floor": 1050},
+    {"slug": "personal-rear-low-speed", "file": "rear_5.5mph_b.mp4", "name": "Personal: low speed (from behind)", "mph": 5.5,
+     "crop": (184, 548, 456, 592), "floor": 1050},
+]
+BACKGROUND_BLUR = 17            # Gaussian sigma, pixels
 FEATHER = 14                    # the blur fades out over this many pixels, outside the blurred area
 PATCHES = (3, 4)                # the blurred area is averaged into this many patches, across and down
 CHIN_MARGIN = 40                # smallest allowed gap between the lowest tracked mouth point and the crop, pixels
@@ -81,11 +91,51 @@ def clean_filter(clip: dict) -> str:
     return ";".join(steps)
 
 
+def blur_around_runner(video: Path, clip: dict, master: Path) -> None:
+    """The cropped clip with only the runner and the belt sharp, using the pose model's outline of the runner."""
+    import cv2
+    import mediapipe as mp
+    from mediapipe.tasks.python import BaseOptions, vision
+
+    x, y, w, h = clip["crop"]
+    cap = cv2.VideoCapture(str(video))
+    fps = cap.get(cv2.CAP_PROP_FPS)
+    out = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "-",
+                            "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-qp", "0", "-g", "1",
+                            "-preset", "veryfast", str(master)], stdin=subprocess.PIPE)
+    sharp_floor = np.clip((np.arange(y, y + h) - clip["floor"]) / FEATHER, 0, 1)[:, None].astype(np.float32)
+    options = vision.PoseLandmarkerOptions(base_options=BaseOptions(model_asset_path=str(DEFAULT_MODEL)),
+                                           running_mode=vision.RunningMode.VIDEO, output_segmentation_masks=True)
+    with vision.PoseLandmarker.create_from_options(options) as model:
+        i = 0
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                break
+            res = model.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)),
+                                         int(i * 1000 / fps))
+            if not res.segmentation_masks:
+                raise SystemExit(f"{clip['slug']}: no runner outline in frame {i}")
+            mask = np.squeeze(res.segmentation_masks[0].numpy_view())[y:y + h, x:x + w]
+            keep = cv2.dilate((mask > 0.4).astype(np.float32), np.ones((5, 5)))
+            keep = np.maximum(cv2.GaussianBlur(keep, (0, 0), 2.0), sharp_floor)[..., None]
+            picture = frame[y:y + h, x:x + w]
+            around = cv2.GaussianBlur(picture, (0, 0), BACKGROUND_BLUR)
+            out.stdin.write((picture * keep + around * (1 - keep)).round().astype(np.uint8).tobytes())
+            i += 1
+    out.stdin.close()
+    if out.wait():
+        raise SystemExit("ffmpeg could not write the blurred clip")
+
+
 def encode(video: Path, clip: dict, work: Path, dest: Path) -> Path:
     """The cleaned clip twice: a lossless copy for cutting photos from, and the published mp4."""
     master = work / f"{clip['slug']}.mkv"
-    ffmpeg("-i", video, "-filter_complex", clean_filter(clip), "-map", "[v]", "-an", "-map_metadata", "-1",
-           "-fps_mode", "passthrough", "-c:v", "libx264", "-qp", "0", "-g", "1", "-preset", "veryfast", master)
+    if "floor" in clip:
+        blur_around_runner(video, clip, master)
+    else:
+        ffmpeg("-i", video, "-filter_complex", clean_filter(clip), "-map", "[v]", "-an", "-map_metadata", "-1",
+               "-fps_mode", "passthrough", "-c:v", "libx264", "-qp", "0", "-g", "1", "-preset", "veryfast", master)
     ffmpeg("-i", master, "-map", "0:v:0", "-an", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1",
            "-c:v", "libx264", "-preset", "veryslow", "-crf", CRF, "-g", "15", "-pix_fmt", "yuv420p",
            "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
@@ -164,8 +214,42 @@ def public_findings(f: dict, clip: dict, frames: list[dict]) -> dict:
             "confidence": pick(a["confidence"], "level"),
         },
         "feedback": pick(f["feedback"], "summary", "source", "trace", "cues"),
+        "extras": [without_cm(e) for e in f["extras"]],
         "key_frames": frames,
     }
+
+
+def without_cm(item: dict) -> dict:
+    return {**item, "cm": None}
+
+
+def export_rear(clip: dict, folder: Path) -> dict:
+    """A clip from behind: the measurements, their photos and the tracking, all in the cropped picture."""
+    dest = OUT / clip["slug"]
+    dest.mkdir(parents=True, exist_ok=True)
+    x, y, w, h = clip["crop"]
+    pose = PoseSeq.load(folder.parent / f"pose_{Path(clip['file']).stem}.npz")
+    check_crop(pose, clip["crop"])
+    pose.xy = pose.xy - np.array([x, y], dtype=pose.xy.dtype)
+    pose.width, pose.height = w, h
+    rear = build_findings(pose)[0]["rear"]
+    if not rear["ok"]:
+        raise SystemExit(f"{clip['slug']}: {rear['reasons']}")
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        master = encode(folder / clip["file"], clip, work, dest)
+        rear["frames"] = rear_frames(master, pose, rear, work)
+        for f in rear["frames"]:
+            save_photo(work / f["file"], dest / f["file"])
+        ffmpeg("-i", dest / "video.mp4", "-frames:v", "1", "-update", "1", work / "poster.png")
+        save_photo(work / "poster.png", dest / "poster.jpg", 960)
+    rear["items"] = [without_cm(e) for e in rear["items"]]
+    data = pose_json(pose, {})
+    data["contacts"] = [{"t": s["t"], "side": s["side"], "index": i, "reach_ic": s["offset"]} for i, s in enumerate(rear["steps"])]
+    texts = [write_json(dest / "pose.json", data), write_json(dest / "findings.json", {"video": clip["name"], "rear": rear})]
+    if any(bad in t for t in texts for bad in ("/Users/", ".mov", "height_cm")):
+        raise SystemExit(f"{clip['slug']}: private details in the exported data")
+    return {"slug": clip["slug"], "name": clip["name"], "view": "rear", "speed_ms": round(clip["mph"] * 0.44704, 3)}
 
 
 def rounded(x):
@@ -184,7 +268,7 @@ def write_json(path: Path, obj) -> str:
     return text
 
 
-def main(jobs: Path) -> None:
+def main(jobs: Path, rear: Path) -> None:
     index = []
     for clip in CLIPS:
         print(clip["slug"])
@@ -212,12 +296,15 @@ def main(jobs: Path) -> None:
                 raise SystemExit(f"{clip['slug']}: {bad!r} is still in the exported data")
         index.append({"slug": clip["slug"], "name": clip["name"], "level": findings["verdict"]["level"],
                       "speed_ms": findings["speed"]["speed_ms"]})
+    for clip in REAR:
+        print(clip["slug"])
+        index.append(export_rear(clip, rear))
     INDEX.write_text("[\n" + ",\n".join(" " + json.dumps(c) for c in index) + "\n]\n")
     total = sum(p.stat().st_size for p in OUT.rglob("*") if p.is_file())
     print(f"{total / 1e6:.1f} MB of clips in {OUT.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) != 3:
         raise SystemExit(__doc__)
-    main(Path(sys.argv[1]))
+    main(Path(sys.argv[1]), Path(sys.argv[2]))

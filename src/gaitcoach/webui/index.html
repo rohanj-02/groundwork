@@ -268,7 +268,18 @@ function signCard(f,v,s,e,info){const legs=Object.entries(s.by_leg||{}).map(([k,
     h('div',{},rangeBar(s,v,info)),
     h('details',{},h('summary',{},'How this is measured and the evidence'),h('p',{},s.definition),h('p',{},note.evidence_note),
       h('p',{},`Dot: the median of your ${s.n} landings. Bar through it: the middle half of your landings. Shaded band: reference runners at the same speed.`)));}
-function render(f,job){const v=f.verdict,[kick,head,cv]=LEVEL[v.level],R=$('report');const out=[];const a=f.advice||null;
+function infoItems(items){return[h('div',{class:'tiles'},items.map(e=>{const nd=e.unit==='leg lengths'?2:0,own=e.value.toFixed(nd);
+    return h('div',{class:'tile'},h('div',{class:'k'},e.label),h('div',{class:'n'},e.cm==null?own+' ':Math.round(e.cm)+' ',h('small',{},e.cm==null?e.unit:'cm')),
+      h('div',{class:'s'},[e.cm==null?'':own+' '+e.unit,e.typical?`healthy treadmill runners ${e.typical[0].toFixed(nd)} to ${e.typical[1].toFixed(nd)}`:''].filter(Boolean).join('; ')));})),
+  h('ul',{},items.map(e=>h('li',{},h('b',{},e.label+'. '),e.text)))];}
+function renderRear(f,job){const r=f.rear;
+  $('report').replaceChildren(h('div',{class:'verdict',style:{'--v':'var(--unknown)'}},h('div',{class:'kicker'},'Filmed from behind'),h('h3',{},'Step rate and step width'),
+      h('p',{},'Overstriding can only be checked from the side, so this report shows your measurements with no verdict.'),h('div',{class:'src'},f.video)),
+    h('section',{},h('h2',{},'What was measured'),...infoItems(r.items)),
+    h('section',{},h('h2',{},'Landings frame by frame'),h('div',{class:'film'},(r.frames||[]).map(k=>h('figure',{},h('img',{src:`/jobs/${job}/${k.file}`,alt:`The ${k.side} foot on the belt at ${k.t.toFixed(2)} seconds, from behind`,loading:'lazy'}),
+      h('figcaption',{},h('span',{},k.t.toFixed(2)+' s, '+k.side))))),h('p',{class:'legend'},'White is a vertical line through the middle of the hips. Orange marks the heel on the belt.')));
+  show('report');window.scrollTo({top:0,behavior:'smooth'});}
+function render(f,job){if(f.rear&&f.rear.ok)return renderRear(f,job);const v=f.verdict,[kick,head,cv]=LEVEL[v.level],R=$('report');const out=[];const a=f.advice||null;
   const summary=f.feedback.summary.replace(OLD_HEAD,'');
   const conf=a&&a.confidence&&a.confidence.level;
   out.push(h('div',{class:'verdict',style:{'--v':`var(${cv})`}},h('div',{class:'kicker'},'Overstriding · '+kick),h('h3',{},head),
@@ -276,7 +287,7 @@ function render(f,job){const v=f.verdict,[kick,head,cv]=LEVEL[v.level],R=$('repo
     conf?h('div',{class:'conf'},'Confidence: ',h('b',{},conf)):null,
     h('div',{class:'src'},f.video+' · wording: '+(f.feedback.source==='template'?'fixed template':(f.feedback.source.startsWith('ollama:')?'local model '+f.feedback.source.slice(7):'hosted model '+f.feedback.source)+', checked against the measurements'))));
   if(v.level==='inconclusive'){
-    out.push(h('section',{},h('h2',{},'Why this clip could not be judged'),h('ul',{class:'reasons'},f.quality.reasons.map(r=>h('li',{},r)))));
+    out.push(h('section',{},h('h2',{},'Why this clip could not be judged'),h('ul',{class:'reasons'},f.quality.reasons.concat((f.rear&&f.rear.reasons)||[]).map(r=>h('li',{},r)))));
     const steps=a?a.recommendation.map(r=>r.text):f.feedback.cues.map(c=>c.text);
     out.push(h('section',{},h('h2',{},'What to do next'),h('ol',{class:'cues'},steps.map(s=>h('li',{},h('div',{},s))))));
     R.replaceChildren(...out);show('report');window.scrollTo({top:0,behavior:'smooth'});return;}
@@ -301,6 +312,7 @@ function render(f,job){const v=f.verdict,[kick,head,cv]=LEVEL[v.level],R=$('repo
     h('div',{class:'tile'},h('div',{class:'k'},'Speed'),h('div',{class:'n'},speedN),h('div',{class:'s'},speedS)),
     h('div',{class:'tile'},h('div',{class:'k'},'Video'),h('div',{class:'n'},f.frame.fps.toFixed(0)),h('div',{class:'s'},`frames/s · ${f.frame.width}×${f.frame.height}`))),
     cad?h('p',{class:'legend'},cad.text+' '+(cad.note||'')):null));
+  if(f.extras&&f.extras.length)out.push(h('section',{},h('h2',{},'More about your run'),h('p',{class:'legend'},'For information only, not used in the verdict.'),...infoItems(f.extras)));
   if(a)out.push(h('section',{},h('h2',{},'What it might mean'),h('p',{class:'prose'},a.interpretation)));
   const recs=a?Object.fromEntries(a.recommendation.map(r=>[r.id,r])):{};
   if(f.feedback.cues.length)out.push(h('section',{},h('h2',{},'What to try'),h('ol',{class:'cues'},f.feedback.cues.map(c=>

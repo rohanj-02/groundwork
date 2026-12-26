@@ -10,3 +10,6 @@ Licence: CC BY 4.0. Only derived keypoints are stored here, not the videos.
 s003 and s005 are side views, s004 and s006 rear views. They let the golden regression tests
 (`tests/golden/arellano2015.json`) and `scripts/demo.py` run without the videos or the pose model. When
 `data/cache/s003.npz` exists (the app writes it), the tests use `data/cache/` instead.
+
+`rear_high`, `rear_low`, `side_high` and `side_low` are the author's own runs at 7.5 and 5.5 mph, tracked the same way and rounded.
+Their labels are in `tests/golden/form_labels.json`; the videos are not in the repository.
