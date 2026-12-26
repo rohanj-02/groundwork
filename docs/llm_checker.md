@@ -1,7 +1,7 @@
 # The feedback checker: what it guarantees
 
 By default, Groundwork's feedback is a fixed template written by the engine. When a language model is used (local
-Ollama or a hosted API, see the README), it only rewords that feedback. Its reply is shown only if the checker in
+Ollama or a hosted API, see [usage.md](usage.md)), it only rewords that feedback. Its reply is shown only if the checker in
 `src/gaitcoach/feedback.py` (`trace`, which also runs `validate`) finds nothing wrong. A reply the checker cannot
 process (an unexpected shape) counts as rejected; it never stops the analysis. After two rejected replies, the
 template is shown instead, and the report says which wording source was used.
@@ -229,7 +229,7 @@ The checker is a set of rules on numbers, fact ids and recognised words. It does
 - **Over-rejection.** The checker also rejects some faithful wording. Every rejection falls back to the engine's
   template, never to unchecked text.
 - **Correctness of the facts.** A fact can be traced and still be wrong if the measurement is. The measurement limits
-  are in the README and `docs/validation/`.
+  are in [results.md](results.md) and `docs/validation/`.
 
 So: **every number and every named measurement in shown model wording traces to a computed fact, and the wording
 cannot invent a number, a measurement or a cue. It is not a proof that every sentence means exactly what the fact
